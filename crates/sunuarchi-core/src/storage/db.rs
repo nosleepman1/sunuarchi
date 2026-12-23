@@ -1,0 +1,571 @@
+use std::path::Path;
+
+use chrono::Utc;
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::error::CoreResult;
+use crate::model::{AgentStepLog, GeneratedArtifacts, Sprint};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectRecord {
+    pub id: String,
+    pub name: String,
+    pub summary: String,
+    pub domain: String,
+    pub budget_min_fcfa: u64,
+    pub budget_max_fcfa: u64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionRecord {
+    pub id: String,
+    pub project_id: String,
+    pub title: String,
+    pub provider: String,
+    pub status: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageRecord {
+    pub id: String,
+    pub session_id: String,
+    pub role: String,
+    pub agent_name: String,
+    pub content: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArtifactRecord {
+    pub id: String,
+    pub project_id: String,
+    pub version: u32,
+    pub kind: String,
+    pub content: String,
+    pub sql_valid: bool,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskRecord {
+    pub id: String,
+    pub project_id: String,
+    pub sprint_num: u32,
+    pub title: String,
+    pub user_story: String,
+    pub priority: String,
+    pub hours: u32,
+    pub role: String,
+    pub trello_url: Option<String>,
+    pub github_url: Option<String>,
+}
+
+const SCHEMA_SQL: &str = r#"
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    domain TEXT NOT NULL DEFAULT '',
+    budget_min_fcfa INTEGER NOT NULL DEFAULT 0,
+    budget_max_fcfa INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    agent_name TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS artifacts (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    content TEXT NOT NULL,
+    sql_valid INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS sprints_tasks (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    sprint_num INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    user_story TEXT NOT NULL,
+    priority TEXT NOT NULL,
+    hours INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    trello_url TEXT,
+    github_url TEXT,
+    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS tool_logs (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    status TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    detail TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+);
+"#;
+
+/// Base de données locale persistante (`sunuarchi.db`) sauvegardant projets,
+/// sessions, messages, versions de diagrammes, sprints et journaux d'outils.
+pub struct LocalStore {
+    conn: Connection,
+}
+
+impl LocalStore {
+    pub fn open(path: impl AsRef<Path>) -> CoreResult<Self> {
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        Self::init(conn)
+    }
+
+    pub fn open_in_memory() -> CoreResult<Self> {
+        let conn = Connection::open_in_memory()?;
+        Self::init(conn)
+    }
+
+    fn init(conn: Connection) -> CoreResult<Self> {
+        conn.execute_batch(SCHEMA_SQL)?;
+        Ok(Self { conn })
+    }
+
+    pub fn create_project(
+        &self,
+        name: &str,
+        summary: &str,
+        domain: &str,
+        budget_min_fcfa: u64,
+        budget_max_fcfa: u64,
+    ) -> CoreResult<ProjectRecord> {
+        let now = Utc::now().to_rfc3339();
+        let record = ProjectRecord {
+            id: Uuid::new_v4().to_string(),
+            name: name.to_string(),
+            summary: summary.to_string(),
+            domain: domain.to_string(),
+            budget_min_fcfa,
+            budget_max_fcfa,
+            created_at: now.clone(),
+            updated_at: now,
+        };
+        self.conn.execute(
+            "INSERT INTO projects (id, name, summary, domain, budget_min_fcfa, budget_max_fcfa, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                record.id,
+                record.name,
+                record.summary,
+                record.domain,
+                record.budget_min_fcfa as i64,
+                record.budget_max_fcfa as i64,
+                record.created_at,
+                record.updated_at
+            ],
+        )?;
+        Ok(record)
+    }
+
+    pub fn list_projects(&self) -> CoreResult<Vec<ProjectRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, name, summary, domain, budget_min_fcfa, budget_max_fcfa, created_at, updated_at
+             FROM projects ORDER BY updated_at DESC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(ProjectRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                summary: row.get(2)?,
+                domain: row.get(3)?,
+                budget_min_fcfa: row.get::<_, i64>(4)?.max(0) as u64,
+                budget_max_fcfa: row.get::<_, i64>(5)?.max(0) as u64,
+                created_at: row.get(6)?,
+                updated_at: row.get(7)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_session(
+        &self,
+        project_id: &str,
+        title: &str,
+        provider: &str,
+    ) -> CoreResult<SessionRecord> {
+        let record = SessionRecord {
+            id: Uuid::new_v4().to_string(),
+            project_id: project_id.to_string(),
+            title: title.to_string(),
+            provider: provider.to_string(),
+            status: "completed".to_string(),
+            created_at: Utc::now().to_rfc3339(),
+        };
+        self.conn.execute(
+            "INSERT INTO sessions (id, project_id, title, provider, status, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                record.id,
+                record.project_id,
+                record.title,
+                record.provider,
+                record.status,
+                record.created_at
+            ],
+        )?;
+        Ok(record)
+    }
+
+    pub fn list_sessions(&self, project_id: &str) -> CoreResult<Vec<SessionRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, project_id, title, provider, status, created_at
+             FROM sessions WHERE project_id = ?1 ORDER BY created_at DESC",
+        )?;
+        let rows = stmt.query_map(params![project_id], |row| {
+            Ok(SessionRecord {
+                id: row.get(0)?,
+                project_id: row.get(1)?,
+                title: row.get(2)?,
+                provider: row.get(3)?,
+                status: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn append_message(
+        &self,
+        session_id: &str,
+        role: &str,
+        agent_name: &str,
+        content: &str,
+    ) -> CoreResult<MessageRecord> {
+        let record = MessageRecord {
+            id: Uuid::new_v4().to_string(),
+            session_id: session_id.to_string(),
+            role: role.to_string(),
+            agent_name: agent_name.to_string(),
+            content: content.to_string(),
+            created_at: Utc::now().to_rfc3339(),
+        };
+        self.conn.execute(
+            "INSERT INTO messages (id, session_id, role, agent_name, content, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                record.id,
+                record.session_id,
+                record.role,
+                record.agent_name,
+                record.content,
+                record.created_at
+            ],
+        )?;
+        Ok(record)
+    }
+
+    pub fn get_messages(&self, session_id: &str) -> CoreResult<Vec<MessageRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, session_id, role, agent_name, content, created_at
+             FROM messages WHERE session_id = ?1 ORDER BY created_at ASC",
+        )?;
+        let rows = stmt.query_map(params![session_id], |row| {
+            Ok(MessageRecord {
+                id: row.get(0)?,
+                session_id: row.get(1)?,
+                role: row.get(2)?,
+                agent_name: row.get(3)?,
+                content: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn save_artifact(
+        &self,
+        project_id: &str,
+        kind: &str,
+        content: &str,
+        sql_valid: bool,
+    ) -> CoreResult<ArtifactRecord> {
+        let next_version: u32 = self.conn.query_row(
+            "SELECT COALESCE(MAX(version), 0) + 1 FROM artifacts WHERE project_id = ?1 AND kind = ?2",
+            params![project_id, kind],
+            |row| row.get(0),
+        )?;
+        let record = ArtifactRecord {
+            id: Uuid::new_v4().to_string(),
+            project_id: project_id.to_string(),
+            version: next_version,
+            kind: kind.to_string(),
+            content: content.to_string(),
+            sql_valid,
+            created_at: Utc::now().to_rfc3339(),
+        };
+        self.conn.execute(
+            "INSERT INTO artifacts (id, project_id, version, kind, content, sql_valid, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                record.id,
+                record.project_id,
+                record.version,
+                record.kind,
+                record.content,
+                if record.sql_valid { 1 } else { 0 },
+                record.created_at
+            ],
+        )?;
+        Ok(record)
+    }
+
+    /// Sauvegarde tous les artefacts d'une génération dans la base locale.
+    pub fn save_generated_artifacts(
+        &self,
+        project_id: &str,
+        model_json: &str,
+        artifacts: &GeneratedArtifacts,
+        sql_valid: bool,
+    ) -> CoreResult<()> {
+        let items = [
+            ("model_json", model_json),
+            ("sql_ddl", &artifacts.sql_ddl),
+            ("sql_seed", &artifacts.sql_seed),
+            ("merise_mcd_svg", &artifacts.merise_mcd_svg),
+            ("mermaid_class", &artifacts.mermaid_class),
+            ("mermaid_er", &artifacts.mermaid_er),
+            ("mermaid_sequence", &artifacts.mermaid_sequence),
+            ("mermaid_activity", &artifacts.mermaid_activity),
+            ("plantuml", &artifacts.plantuml),
+            ("staruml_mdj", &artifacts.staruml_mdj),
+        ];
+        for (kind, content) in items {
+            self.save_artifact(project_id, kind, content, sql_valid)?;
+        }
+        Ok(())
+    }
+
+    pub fn get_artifacts(&self, project_id: &str) -> CoreResult<Vec<ArtifactRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, project_id, version, kind, content, sql_valid, created_at
+             FROM artifacts WHERE project_id = ?1 ORDER BY kind ASC, version DESC",
+        )?;
+        let rows = stmt.query_map(params![project_id], |row| {
+            Ok(ArtifactRecord {
+                id: row.get(0)?,
+                project_id: row.get(1)?,
+                version: row.get(2)?,
+                kind: row.get(3)?,
+                content: row.get(4)?,
+                sql_valid: row.get::<_, i64>(5)? != 0,
+                created_at: row.get(6)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn save_sprints(
+        &self,
+        project_id: &str,
+        sprints: &[Sprint],
+    ) -> CoreResult<Vec<TaskRecord>> {
+        let mut saved = Vec::new();
+        for sprint in sprints {
+            for task in &sprint.tasks {
+                let rec = TaskRecord {
+                    id: Uuid::new_v4().to_string(),
+                    project_id: project_id.to_string(),
+                    sprint_num: sprint.number,
+                    title: task.title.clone(),
+                    user_story: task.user_story.clone(),
+                    priority: task.priority.as_str().to_string(),
+                    hours: task.hours,
+                    role: task.role.clone(),
+                    trello_url: None,
+                    github_url: None,
+                };
+                self.conn.execute(
+                    "INSERT INTO sprints_tasks (id, project_id, sprint_num, title, user_story, priority, hours, role)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        rec.id,
+                        rec.project_id,
+                        rec.sprint_num,
+                        rec.title,
+                        rec.user_story,
+                        rec.priority,
+                        rec.hours,
+                        rec.role
+                    ],
+                )?;
+                saved.push(rec);
+            }
+        }
+        Ok(saved)
+    }
+
+    pub fn list_tasks(&self, project_id: &str) -> CoreResult<Vec<TaskRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, project_id, sprint_num, title, user_story, priority, hours, role, trello_url, github_url
+             FROM sprints_tasks WHERE project_id = ?1 ORDER BY sprint_num ASC, priority ASC",
+        )?;
+        let rows = stmt.query_map(params![project_id], |row| {
+            Ok(TaskRecord {
+                id: row.get(0)?,
+                project_id: row.get(1)?,
+                sprint_num: row.get(2)?,
+                title: row.get(3)?,
+                user_story: row.get(4)?,
+                priority: row.get(5)?,
+                hours: row.get(6)?,
+                role: row.get(7)?,
+                trello_url: row.get(8)?,
+                github_url: row.get(9)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn append_tool_logs(&self, session_id: &str, logs: &[AgentStepLog]) -> CoreResult<()> {
+        let now = Utc::now().to_rfc3339();
+        for log in logs {
+            self.conn.execute(
+                "INSERT INTO tool_logs (id, session_id, agent, tool, status, duration_ms, detail, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    Uuid::new_v4().to_string(),
+                    session_id,
+                    log.agent,
+                    log.tool,
+                    log.status,
+                    log.duration_ms as i64,
+                    log.detail,
+                    now
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn get_tool_logs(&self, session_id: &str) -> CoreResult<Vec<AgentStepLog>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT agent, tool, status, duration_ms, detail
+             FROM tool_logs WHERE session_id = ?1 ORDER BY rowid ASC",
+        )?;
+        let rows = stmt.query_map(params![session_id], |row| {
+            Ok(AgentStepLog {
+                agent: row.get(0)?,
+                tool: row.get(1)?,
+                status: row.get(2)?,
+                duration_ms: row.get::<_, i64>(3)?.max(0) as u64,
+                detail: row.get(4)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Priority, SprintTask};
+
+    #[test]
+    fn persists_projects_sessions_versioned_artifacts_and_logs() {
+        let store = LocalStore::open_in_memory().expect("in-memory store");
+        let project = store
+            .create_project(
+                "PharmacieDakar",
+                "Gestion de garde",
+                "Santé",
+                450_000,
+                650_000,
+            )
+            .expect("create project");
+        assert_eq!(store.list_projects().expect("list").len(), 1);
+
+        let session = store
+            .create_session(&project.id, "Analyse v1", "groq")
+            .expect("create session");
+        store
+            .append_message(&session.id, "user", "", "Je veux une app de pharmacie")
+            .expect("append user msg");
+        store
+            .append_message(&session.id, "assistant", "Architecte", "Modèle prêt")
+            .expect("append bot msg");
+        assert_eq!(store.get_messages(&session.id).expect("msgs").len(), 2);
+
+        let v1 = store
+            .save_artifact(&project.id, "sql_ddl", "CREATE TABLE a (id INT);", true)
+            .expect("v1");
+        let v2 = store
+            .save_artifact(
+                &project.id,
+                "sql_ddl",
+                "CREATE TABLE a (id INT PRIMARY KEY);",
+                true,
+            )
+            .expect("v2");
+        assert_eq!(v1.version, 1);
+        assert_eq!(v2.version, 2);
+
+        let sprints = vec![Sprint {
+            number: 1,
+            goal: "Socle BDD".to_string(),
+            tasks: vec![SprintTask {
+                title: "Créer les tables".to_string(),
+                user_story: "En tant que dev...".to_string(),
+                priority: Priority::P0,
+                hours: 4,
+                role: "Backend".to_string(),
+                acceptance_criteria: vec!["0 erreur SQLite".to_string()],
+            }],
+        }];
+        let tasks = store.save_sprints(&project.id, &sprints).expect("sprints");
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(store.list_tasks(&project.id).expect("tasks").len(), 1);
+
+        store
+            .append_tool_logs(
+                &session.id,
+                &[AgentStepLog {
+                    agent: "Ingénieur BDD".to_string(),
+                    tool: "sql_sandbox".to_string(),
+                    status: "ok".to_string(),
+                    duration_ms: 12,
+                    detail: "3 tables créées".to_string(),
+                }],
+            )
+            .expect("logs");
+        assert_eq!(store.get_tool_logs(&session.id).expect("get logs").len(), 1);
+    }
+}
