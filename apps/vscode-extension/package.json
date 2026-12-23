@@ -1,0 +1,55 @@
+{
+  "name": "sunuarchi-vscode",
+  "displayName": "SunuArchi — Atelier Multi-Agents GL",
+  "description": "Génère MCD Merise SVG, UML Mermaid, PlantUML, StarUML (.mdj), SQLite validé et synchronise vos sprints Trello/ClickUp/GitHub/Slack/Gmail directement depuis VS Code.",
+  "version": "0.1.0",
+  "publisher": "aube-dor-isi-km",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onCommand:sunuarchi.analyze",
+    "onCommand:sunuarchi.sync",
+    "onCommand:sunuarchi.health"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "sunuarchi.analyze",
+        "title": "SunuArchi : Analyser un besoin GL et générer les fichiers"
+      },
+      {
+        "command": "sunuarchi.sync",
+        "title": "SunuArchi : Synchroniser Sprints (Trello / ClickUp / GitHub / Slack / Gmail)"
+      },
+      {
+        "command": "sunuarchi.health",
+        "title": "SunuArchi : Vérifier le serveur local, LLMs & connecteurs"
+      }
+    ],
+    "configuration": {
+      "title": "SunuArchi",
+      "properties": {
+        "sunuarchi.serverUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8000",
+          "description": "URL du serveur local sunuarchi-server (Axum)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.7.3"
+  }
+}
