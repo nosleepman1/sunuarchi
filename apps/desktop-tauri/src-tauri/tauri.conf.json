@@ -26,12 +26,24 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
+    "publisher": "L'Aube d'Or — ISI Keur Massar",
+    "shortDescription": "Atelier Multi-Agents IA pour le Génie Logiciel (Merise, UML, SQL, Agile)",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico"
-    ]
+    ],
+    "resources": {
+      "../../../prompts/*.md": "prompts/",
+      "../../../knowledge/*.md": "knowledge/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["French", "English"]
+      }
+    }
   }
 }
