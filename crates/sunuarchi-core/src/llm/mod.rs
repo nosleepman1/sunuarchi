@@ -17,6 +17,10 @@ pub struct LlmRequest {
     pub user_prompt: String,
     pub preferred_provider: Option<ProviderKind>,
     pub temperature: f32,
+    #[serde(default)]
+    pub json_mode: bool,
+    #[serde(default)]
+    pub max_tokens: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -137,6 +137,8 @@ mod tests {
             user_prompt: "test".to_string(),
             preferred_provider: Some(ProviderKind::DeepSeek),
             temperature: 0.2,
+            json_mode: false,
+            max_tokens: None,
         };
         let ordered = router.ordered_candidates(&req);
         assert_eq!(ordered[0].kind, ProviderKind::DeepSeek);

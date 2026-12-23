@@ -149,7 +149,7 @@ sunuarchi/
 ## 5. Installation, Lancement & Vérification
 
 ### Télécharger l'application Desktop Windows (`.exe` tout-en-un)
-Téléchargez `SunuArchi_0.2.0_x64-setup.exe` (~7,3 Mo) depuis la page **[GitHub Releases](https://github.com/nosleepman1/sunuarchi/releases/latest)** :
+Téléchargez `SunuArchi_0.2.1_x64-setup.exe` (~7,3 Mo) depuis la page **[GitHub Releases](https://github.com/nosleepman1/sunuarchi/releases/latest)** :
 - **100 % autonome** : le backend Rust (`sunuarchi-core`), SQLite, les prompts (`prompts/*.md`) et la base de connaissances (`knowledge/*.md`) sont embarqués directement dans le `.exe` (zéro serveur externe à lancer, installation utilisateur sans droits administrateur).
 - **Clés API sécurisées en local** : cliquez sur **Paramètres · Clés API** en bas de la barre latérale pour saisir vos clés (DeepSeek, Groq, Gemini, Trello, ClickUp, GitHub, Slack, Gmail). Elles sont sauvegardées localement dans `%LOCALAPPDATA%\sn.isi.aubedor.sunuarchi\.env` et rechargées à chaud sans redémarrer.
 

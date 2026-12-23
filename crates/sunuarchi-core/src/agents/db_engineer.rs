@@ -68,6 +68,8 @@ pub async fn validate_or_autofix_sql(
                 user_prompt,
                 preferred_provider,
                 temperature: 0.1,
+                json_mode: false,
+                max_tokens: Some(4096),
             })
             .await?;
 

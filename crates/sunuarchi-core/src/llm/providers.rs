@@ -189,6 +189,34 @@ pub async fn call_endpoint(
     })
 }
 
+fn build_openai_payload(endpoint: &ProviderEndpoint, request: &LlmRequest) -> serde_json::Value {
+    let default_max_tokens = match endpoint.kind {
+        ProviderKind::Ollama => 4096,
+        _ => 8192,
+    };
+    let max_tokens = request.max_tokens.unwrap_or(default_max_tokens);
+    let mut body = json!({
+        "model": endpoint.model,
+        "temperature": request.temperature,
+        "max_tokens": max_tokens,
+        "messages": [
+            {"role": "system", "content": request.system_prompt},
+            {"role": "user", "content": request.user_prompt}
+        ]
+    });
+
+    if request.json_mode
+        && matches!(
+            endpoint.kind,
+            ProviderKind::Groq | ProviderKind::DeepSeek | ProviderKind::OpenAi
+        )
+    {
+        body["response_format"] = json!({ "type": "json_object" });
+    }
+
+    body
+}
+
 async fn call_openai_compatible(
     client: &Client,
     endpoint: &ProviderEndpoint,
@@ -198,14 +226,7 @@ async fn call_openai_compatible(
         "{}/chat/completions",
         endpoint.base_url.trim_end_matches('/')
     );
-    let body = json!({
-        "model": endpoint.model,
-        "temperature": request.temperature,
-        "messages": [
-            {"role": "system", "content": request.system_prompt},
-            {"role": "user", "content": request.user_prompt}
-        ]
-    });
+    let body = build_openai_payload(endpoint, request);
 
     let resp = client
         .post(&url)
@@ -243,7 +264,7 @@ async fn call_claude(
     let url = format!("{}/messages", endpoint.base_url.trim_end_matches('/'));
     let body = json!({
         "model": endpoint.model,
-        "max_tokens": 4096,
+        "max_tokens": request.max_tokens.unwrap_or(8192),
         "temperature": request.temperature,
         "system": request.system_prompt,
         "messages": [
@@ -289,4 +310,57 @@ pub fn non_empty_env(name: &str) -> Option<String> {
 
 fn truncate(s: &str, max_chars: usize) -> String {
     s.chars().take(max_chars).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn openai_payload_sets_max_tokens_8192_and_json_mode_for_groq() {
+        let ep = ProviderEndpoint {
+            kind: ProviderKind::Groq,
+            label: "Groq".to_string(),
+            base_url: "https://api.groq.com/openai/v1".to_string(),
+            api_key: "gsk_test".to_string(),
+            model: "llama-3.3-70b-versatile".to_string(),
+            timeout_secs: 45,
+        };
+        let req = LlmRequest {
+            system_prompt: "Retourne un JSON.".to_string(),
+            user_prompt: "Marketplace".to_string(),
+            preferred_provider: None,
+            temperature: 0.15,
+            json_mode: true,
+            max_tokens: Some(8192),
+        };
+
+        let payload = build_openai_payload(&ep, &req);
+        assert_eq!(payload["max_tokens"], 8192);
+        assert_eq!(payload["response_format"]["type"], "json_object");
+    }
+
+    #[test]
+    fn openai_payload_omits_response_format_for_ollama_and_sql_mode() {
+        let ep = ProviderEndpoint {
+            kind: ProviderKind::Ollama,
+            label: "Ollama".to_string(),
+            base_url: "http://localhost:11434/v1".to_string(),
+            api_key: "ollama".to_string(),
+            model: "qwen2.5:3b".to_string(),
+            timeout_secs: 90,
+        };
+        let req = LlmRequest {
+            system_prompt: "SQL".to_string(),
+            user_prompt: "Fix".to_string(),
+            preferred_provider: None,
+            temperature: 0.1,
+            json_mode: true,
+            max_tokens: None,
+        };
+
+        let payload = build_openai_payload(&ep, &req);
+        assert_eq!(payload["max_tokens"], 4096);
+        assert!(payload.get("response_format").is_none());
+    }
 }

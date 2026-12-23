@@ -208,6 +208,8 @@ impl SunuArchiEngine {
                 user_prompt: format!("Besoin utilisateur :\n{trimmed_need}"),
                 preferred_provider,
                 temperature: 0.1,
+                json_mode: true,
+                max_tokens: Some(1024),
             })
             .await?;
 
@@ -348,14 +350,30 @@ impl SunuArchiEngine {
         };
 
         let mut last_error = String::new();
+        let mut last_provider_label = String::new();
         for attempt in 1..=2_u32 {
             let user_prompt = if attempt == 1 {
                 format!("Conçois l'architecture JSON complète pour ce besoin :\n{brief}")
             } else {
                 format!(
-                    "Ta réponse JSON précédente n'était pas valide ({last_error}).\n\
-                     Renvoie UNIQUEMENT un objet JSON strictement conforme au schéma ProjectModel pour :\n{brief}"
+                    "Ta réponse JSON précédente n'était pas valide ou a été tronquée ({last_error}).\n\
+                     Renvoie UNIQUEMENT un objet JSON strictement conforme au schéma ProjectModel, complet et bien fermé.\n\
+                     Sois concis (6 à 8 entités principales, 3 sprints de 2 à 3 tâches, sans texte superflu) pour :\n{brief}"
                 )
+            };
+
+            let attempt_provider = if attempt == 2
+                && preferred_provider.is_none()
+                && last_provider_label.to_ascii_lowercase().contains("groq")
+                && self
+                    .llm
+                    .available_providers()
+                    .iter()
+                    .any(|p| p.kind == ProviderKind::DeepSeek && p.configured)
+            {
+                Some(ProviderKind::DeepSeek)
+            } else {
+                preferred_provider
             };
 
             let resp = self
@@ -363,11 +381,14 @@ impl SunuArchiEngine {
                 .complete(&LlmRequest {
                     system_prompt: system_prompt.clone(),
                     user_prompt,
-                    preferred_provider,
+                    preferred_provider: attempt_provider,
                     temperature: 0.15,
+                    json_mode: true,
+                    max_tokens: Some(8192),
                 })
                 .await?;
 
+            last_provider_label = resp.provider.clone();
             let json_slice = extract_json_object(&resp.content);
             match serde_json::from_str::<ProjectModel>(json_slice) {
                 Ok(model) if !model.entities.is_empty() => {
