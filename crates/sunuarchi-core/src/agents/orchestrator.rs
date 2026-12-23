@@ -53,6 +53,30 @@ impl SunuArchiEngine {
         guard.list_projects()
     }
 
+    /// Retourne les artefacts versionnés sauvegardés en local pour un projet donné.
+    pub fn get_project_artifacts(
+        &self,
+        project_id: &str,
+    ) -> CoreResult<Vec<crate::storage::ArtifactRecord>> {
+        let guard = self
+            .store
+            .lock()
+            .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+        guard.get_artifacts(project_id)
+    }
+
+    /// Retourne la liste des tâches Agile sauvegardées en local pour un projet donné.
+    pub fn list_project_tasks(
+        &self,
+        project_id: &str,
+    ) -> CoreResult<Vec<crate::storage::TaskRecord>> {
+        let guard = self
+            .store
+            .lock()
+            .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+        guard.list_tasks(project_id)
+    }
+
     /// Exécute la chaîne complète des 4 agents sur un besoin exprimé librement.
     pub async fn run_analysis(
         &self,
