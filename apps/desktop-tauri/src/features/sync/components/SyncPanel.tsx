@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  AlertCircle,
   CheckCircle2,
   ExternalLink,
   FolderDown,
@@ -13,6 +14,7 @@ import {
   exportPackToDisk,
   syncExternalConnectors,
 } from "../../../shared/api/bridge";
+import { extractErrorMessage } from "../../../shared/utils/errors";
 import type {
   AnalysisBundle,
   ConnectorStatus,
@@ -92,7 +94,7 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
       );
       setOutcomes(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erreur de synchronisation");
+      setError(extractErrorMessage(err, "Erreur de synchronisation"));
     } finally {
       setIsSyncing(false);
     }
@@ -104,128 +106,133 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
       const summary = await exportPackToDisk(bundle);
       setExportResult(summary);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erreur d'export local");
+      setError(extractErrorMessage(err, "Erreur d'export local"));
     }
   }
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-[#E4E0D6] bg-white p-4">
-        <div className="flex items-start justify-between gap-3 border-b border-[#F0EDE6] pb-3">
+      <section className="overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-panel)]">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-subtle)]/50 p-4">
           <div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111827]">
-              <ShieldCheck className="h-4 w-4 text-[#A46F14]" /> Validation
-              Human-in-the-Loop
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--ink)]">
+              <ShieldCheck className="h-4 w-4 text-[var(--accent)]" />{" "}
+              Validation Human-in-the-Loop
             </div>
-            <p className="mt-0.5 text-xs text-[#4B5563]">
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
               Sélectionnez les outils externes à synchroniser. Sans clé API ou
               hors-ligne, chaque connecteur bascule automatiquement en export
               local (Dry-Run).
             </p>
           </div>
+
           <button
             type="button"
             onClick={() => void handleExportDisk()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#111827] bg-white px-3 py-1.5 text-xs font-semibold text-[#111827] transition-transform hover:bg-[#F7F5F0] active:scale-[0.97]"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] active:scale-[0.97]"
           >
-            <FolderDown className="h-3.5 w-3.5" /> Exporter tout sur disque
+            <FolderDown className="h-3.5 w-3.5 text-[var(--accent)]" /> Exporter
+            tout sur disque
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {TARGET_OPTIONS.map((opt) => {
-            const checked = selected.includes(opt.id);
-            const status = connectorsStatus.find((c) => c.target === opt.id);
-            const isLive = status?.configured ?? false;
-            return (
-              <label
-                key={opt.id}
-                className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-3 transition-colors ${
-                  checked
-                    ? "border-[#111827] bg-[#FAF9F6]"
-                    : "border-[#E4E0D6] bg-white hover:border-[#BDB7AA]"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleTarget(opt.id)}
-                  className="mt-0.5 accent-[#111827]"
-                />
-                <div className="flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#111827]">
-                      {opt.label}
-                    </span>
-                    <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] uppercase ${
-                        isLive
-                          ? "border border-[#BBF7D0] bg-[#ECFDF3] text-[#166534]"
-                          : "border border-[#E4E0D6] bg-[#F7F5F0] text-[#6B7280]"
-                      }`}
-                    >
-                      {isLive ? "Live" : "Dry-Run"}
-                    </span>
+        <div className="p-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {TARGET_OPTIONS.map((opt) => {
+              const checked = selected.includes(opt.id);
+              const status = connectorsStatus.find((c) => c.target === opt.id);
+              const isLive = status?.configured ?? false;
+              return (
+                <label
+                  key={opt.id}
+                  className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${
+                    checked
+                      ? "border-[var(--accent-border)] bg-[var(--accent-soft)]"
+                      : "border-[var(--border)] bg-[var(--bg-subtle)]/40 hover:border-[var(--border-strong)]"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleTarget(opt.id)}
+                    className="mt-0.5 accent-[var(--accent)]"
+                  />
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--ink)]">
+                        {opt.label}
+                      </span>
+                      <span
+                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                          isLive
+                            ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok)]"
+                            : "border-[var(--border)] bg-[var(--bg-panel)] text-[var(--ink-faint)]"
+                        }`}
+                      >
+                        {isLive ? "Live" : "Dry-Run"}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                      {opt.desc}
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[#4B5563]">
-                    {opt.desc}
-                  </div>
-                </div>
-              </label>
-            );
-          })}
-        </div>
-
-        {selected.includes("gmail") && (
-          <div className="mt-3">
-            <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[#374151]">
-              <Mail className="h-3.5 w-3.5" /> Destinataire Gmail (optionnel —
-              par défaut GMAIL_USER)
-            </label>
-            <input
-              type="email"
-              value={gmailRecipient}
-              onChange={(e) => setGmailRecipient(e.target.value)}
-              placeholder="client@exemple.sn"
-              className="w-full max-w-md rounded-md border border-[#D8D3C8] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#111827] focus:border-[#111827] focus:bg-white focus:outline-none"
-            />
+                </label>
+              );
+            })}
           </div>
-        )}
 
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            disabled={isSyncing || selected.length === 0}
-            onClick={() => void handleSync()}
-            className="inline-flex items-center gap-2 rounded-md bg-[#A46F14] px-4 py-2 text-xs font-semibold text-white transition-transform hover:bg-[#8A5B0E] active:scale-[0.97] disabled:opacity-50"
-          >
-            {isSyncing ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Synchronisation
-                en cours...
-              </>
-            ) : (
-              <>
-                <Send className="h-3.5 w-3.5" /> Confirmer et synchroniser (
-                {selected.length})
-              </>
-            )}
-          </button>
+          {selected.includes("gmail") && (
+            <div className="mt-3">
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[var(--ink-muted)]">
+                <Mail className="h-3.5 w-3.5" /> Destinataire Gmail (optionnel —
+                par défaut GMAIL_USER)
+              </label>
+              <input
+                type="email"
+                value={gmailRecipient}
+                onChange={(e) => setGmailRecipient(e.target.value)}
+                placeholder="client@exemple.sn"
+                className="w-full max-w-md rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--accent)] focus:bg-[var(--bg-panel)] focus:outline-none"
+              />
+            </div>
+          )}
+
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              disabled={isSyncing || selected.length === 0}
+              onClick={() => void handleSync()}
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white transition-transform hover:bg-[var(--accent-hover)] active:scale-[0.97] disabled:opacity-50"
+            >
+              {isSyncing ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
+                  Synchronisation en cours…
+                </>
+              ) : (
+                <>
+                  <Send className="h-3.5 w-3.5" /> Confirmer et synchroniser (
+                  {selected.length})
+                </>
+              )}
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       {error && (
-        <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
-          {error}
+        <div className="flex items-start gap-2 rounded-lg border border-[var(--err-border)] bg-[var(--err-soft)] px-3 py-2.5 text-xs text-[var(--err)]">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
       {exportResult && (
-        <div className="rounded-md border border-[#BBF7D0] bg-[#ECFDF3] p-3 text-xs text-[#166534]">
+        <div className="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-soft)] p-3 text-xs text-[var(--ok)]">
           <div className="font-semibold">
             Pack complet exporté ({exportResult.files.length} fichiers)
           </div>
-          <div className="mt-1 font-mono text-[11px]">
+          <div className="mt-1 font-mono text-[11px] opacity-90">
             {exportResult.output_dir}
           </div>
         </div>
@@ -236,20 +243,20 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
           {outcomes.map((out) => (
             <div
               key={out.target}
-              className="flex items-start justify-between gap-3 rounded-md border border-[#E4E0D6] bg-white p-3 text-xs"
+              className="flex items-start justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg-panel)] p-3 text-xs"
             >
-              <div className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#166534]" />
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ok)]" />
                 <div>
-                  <div className="font-semibold text-[#111827]">
+                  <div className="font-semibold text-[var(--ink)]">
                     {out.target}{" "}
-                    <span className="ml-1.5 rounded border border-[#E4E0D6] bg-[#F7F5F0] px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                    <span className="ml-1.5 rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-muted)] uppercase">
                       {out.mode}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[#4B5563]">{out.detail}</p>
+                  <p className="mt-0.5 text-[var(--ink-muted)]">{out.detail}</p>
                   {out.exported_file && (
-                    <p className="mt-1 font-mono text-[11px] text-[#374151]">
+                    <p className="mt-1 font-mono text-[11px] text-[var(--ink-faint)]">
                       {out.exported_file}
                     </p>
                   )}
@@ -260,7 +267,7 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
                   href={out.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex shrink-0 items-center gap-1 rounded border border-[#111827] px-2 py-1 text-[11px] font-semibold text-[#111827] hover:bg-[#F7F5F0]"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white"
                 >
                   Ouvrir <ExternalLink className="h-3 w-3" />
                 </a>

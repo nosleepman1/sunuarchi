@@ -1,18 +1,24 @@
 import { useEffect, useId, useState } from "react";
 import mermaid from "mermaid";
 
+import { extractErrorMessage } from "../../../shared/utils/errors";
+
 mermaid.initialize({
   startOnLoad: false,
   theme: "neutral",
   securityLevel: "strict",
-  fontFamily: "IBM Plex Sans, Segoe UI, sans-serif",
+  fontFamily: "Inter, Segoe UI, sans-serif",
 });
 
 interface MermaidCanvasProps {
   definition: string;
+  zoomPercent?: number;
 }
 
-export function MermaidCanvas({ definition }: MermaidCanvasProps) {
+export function MermaidCanvas({
+  definition,
+  zoomPercent = 100,
+}: MermaidCanvasProps) {
   const uniqueId = useId().replace(/:/g, "_");
   const [svg, setSvg] = useState<string>("");
   const [renderError, setRenderError] = useState<string | null>(null);
@@ -29,7 +35,7 @@ export function MermaidCanvas({ definition }: MermaidCanvasProps) {
       } catch (err) {
         if (!cancelled) {
           setRenderError(
-            err instanceof Error ? err.message : "Rendu Mermaid impossible"
+            extractErrorMessage(err, "Rendu Mermaid impossible")
           );
         }
       }
@@ -42,9 +48,11 @@ export function MermaidCanvas({ definition }: MermaidCanvasProps) {
 
   if (renderError) {
     return (
-      <div className="rounded border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
-        <div className="font-semibold">Aperçu graphique indisponible</div>
-        <pre className="mt-2 overflow-x-auto text-[11px] text-[#111827]">
+      <div className="rounded-lg border border-[var(--err-border)] bg-[var(--err-soft)] p-3.5 text-xs text-[var(--err)]">
+        <div className="font-semibold">
+          Aperçu graphique indisponible : {renderError}
+        </div>
+        <pre className="mt-2 overflow-x-auto rounded border border-[var(--border)] bg-[var(--bg-subtle)] p-2.5 text-[11px] text-[var(--ink)]">
           {definition}
         </pre>
       </div>
@@ -52,9 +60,12 @@ export function MermaidCanvas({ definition }: MermaidCanvasProps) {
   }
 
   return (
-    <div
-      className="flex min-h-80 items-center justify-center overflow-auto rounded border border-[#E4E0D6] bg-white p-4"
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
+    <div className="min-h-[420px] overflow-auto rounded-lg border border-[var(--border)] bg-white p-5">
+      <div
+        className="inline-block min-w-full origin-top-left transition-transform duration-150"
+        style={{ transform: `scale(${zoomPercent / 100})` }}
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
+    </div>
   );
 }

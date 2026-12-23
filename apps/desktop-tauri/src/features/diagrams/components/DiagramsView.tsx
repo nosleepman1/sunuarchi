@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Check, Copy, Download } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 
 import type { AnalysisBundle } from "../../../shared/schemas/sunuarchi";
 import { MermaidCanvas } from "./MermaidCanvas";
@@ -19,15 +27,64 @@ const DIAGRAM_TABS: readonly {
   label: string;
   ext: string;
   mime: string;
+  visual: boolean;
 }[] = [
-  { id: "mcd_svg", label: "MCD Merise (SVG)", ext: "svg", mime: "image/svg+xml" },
-  { id: "uml_class", label: "UML Classes", ext: "mmd", mime: "text/plain" },
-  { id: "mld_er", label: "MLD (ER)", ext: "mmd", mime: "text/plain" },
-  { id: "uml_sequence", label: "Séquence", ext: "mmd", mime: "text/plain" },
-  { id: "uml_activity", label: "Activité", ext: "mmd", mime: "text/plain" },
-  { id: "sql", label: "SQL Validé", ext: "sql", mime: "text/plain" },
-  { id: "plantuml", label: "PlantUML (.puml)", ext: "puml", mime: "text/plain" },
-  { id: "staruml", label: "StarUML (.mdj)", ext: "mdj", mime: "application/json" },
+  {
+    id: "mcd_svg",
+    label: "MCD Merise",
+    ext: "svg",
+    mime: "image/svg+xml",
+    visual: true,
+  },
+  {
+    id: "uml_class",
+    label: "UML Classes",
+    ext: "mmd",
+    mime: "text/plain",
+    visual: true,
+  },
+  {
+    id: "mld_er",
+    label: "MLD (ER)",
+    ext: "mmd",
+    mime: "text/plain",
+    visual: true,
+  },
+  {
+    id: "uml_sequence",
+    label: "Séquence",
+    ext: "mmd",
+    mime: "text/plain",
+    visual: true,
+  },
+  {
+    id: "uml_activity",
+    label: "Activité",
+    ext: "mmd",
+    mime: "text/plain",
+    visual: true,
+  },
+  {
+    id: "sql",
+    label: "SQL Validé",
+    ext: "sql",
+    mime: "text/plain",
+    visual: false,
+  },
+  {
+    id: "plantuml",
+    label: "PlantUML",
+    ext: "puml",
+    mime: "text/plain",
+    visual: false,
+  },
+  {
+    id: "staruml",
+    label: "StarUML",
+    ext: "mdj",
+    mime: "application/json",
+    visual: false,
+  },
 ];
 
 interface DiagramsViewProps {
@@ -37,9 +94,11 @@ interface DiagramsViewProps {
 export function DiagramsView({ bundle }: DiagramsViewProps) {
   const [active, setActive] = useState<DiagramTab>("mcd_svg");
   const [copied, setCopied] = useState(false);
+  const [zoom, setZoom] = useState(100);
 
   const currentContent = getTabContent(bundle, active);
-  const currentMeta = DIAGRAM_TABS.find((t) => t.id === active) ?? DIAGRAM_TABS[0];
+  const currentMeta =
+    DIAGRAM_TABS.find((t) => t.id === active) ?? DIAGRAM_TABS[0];
 
   async function handleCopy(): Promise<void> {
     await navigator.clipboard.writeText(currentContent);
@@ -59,17 +118,21 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Toolbar: Artifact Switcher + Zoom + Export */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
         <div className="flex flex-wrap gap-1">
           {DIAGRAM_TABS.map((tab) => (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActive(tab.id)}
+              onClick={() => {
+                setActive(tab.id);
+                setZoom(100);
+              }}
               className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
                 active === tab.id
-                  ? "border-[#111827] bg-[#111827] text-white"
-                  : "border-[#E4E0D6] bg-white text-[#374151] hover:border-[#111827]"
+                  ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--ink-muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
               }`}
             >
               {tab.label}
@@ -78,68 +141,123 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
         </div>
 
         <div className="flex items-center gap-1.5">
+          {currentMeta.visual && (
+            <div className="flex items-center rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5">
+              <button
+                type="button"
+                aria-label="Dézoomer"
+                onClick={() => setZoom((z) => Math.max(50, z - 15))}
+                className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+              >
+                <ZoomOut className="h-3.5 w-3.5" />
+              </button>
+              <span className="min-w-[42px] text-center font-mono text-[10px] text-[var(--ink-muted)] tabular-nums">
+                {zoom}%
+              </span>
+              <button
+                type="button"
+                aria-label="Zoomer"
+                onClick={() => setZoom((z) => Math.min(200, z + 15))}
+                className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </button>
+              {zoom !== 100 && (
+                <button
+                  type="button"
+                  aria-label="Réinitialiser le zoom"
+                  onClick={() => setZoom(100)}
+                  className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => void handleCopy()}
-            className="inline-flex items-center gap-1 rounded border border-[#D8D3C8] bg-white px-2.5 py-1 text-xs font-medium text-[#111827] hover:border-[#111827]"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
           >
             {copied ? (
               <>
-                <Check className="h-3.5 w-3.5 text-[#166534]" /> Copié
+                <Check className="h-3.5 w-3.5 text-[var(--ok)]" /> Copié
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5" /> Copier
+                <Copy className="h-3.5 w-3.5 text-[var(--ink-muted)]" /> Copier
               </>
             )}
           </button>
+
           <button
             type="button"
             onClick={handleDownload}
-            className="inline-flex items-center gap-1 rounded border border-[#D8D3C8] bg-white px-2.5 py-1 text-xs font-medium text-[#111827] hover:border-[#111827]"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 font-mono text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
           >
-            <Download className="h-3.5 w-3.5" /> .{currentMeta.ext}
+            <Download className="h-3.5 w-3.5 text-[var(--ink-muted)]" /> .
+            {currentMeta.ext}
           </button>
         </div>
       </div>
 
+      {/* Visual Canvas (high-contrast studio canvas for SVG legibility in both themes) */}
       {active === "mcd_svg" && (
-        <div
-          className="flex min-h-80 items-center justify-center overflow-auto rounded border border-[#E4E0D6] bg-white p-3"
-          dangerouslySetInnerHTML={{ __html: bundle.artifacts.merise_mcd_svg }}
-        />
+        <div className="min-h-[420px] overflow-auto rounded-lg border border-[var(--border)] bg-white p-5">
+          <div
+            className="inline-block min-w-full origin-top-left transition-transform duration-150"
+            style={{ transform: `scale(${zoom / 100})` }}
+            dangerouslySetInnerHTML={{
+              __html: bundle.artifacts.merise_mcd_svg,
+            }}
+          />
+        </div>
       )}
 
       {(active === "uml_class" ||
         active === "mld_er" ||
         active === "uml_sequence" ||
         active === "uml_activity") && (
-        <MermaidCanvas definition={currentContent} />
+        <MermaidCanvas definition={currentContent} zoomPercent={zoom} />
       )}
 
+      {/* Code / SQL / PlantUML / StarUML Inspector */}
       {(active === "sql" || active === "plantuml" || active === "staruml") && (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {active === "sql" && (
             <div
-              className={`flex items-center justify-between rounded border px-3 py-2 text-xs ${
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs ${
                 bundle.sql_report.valid
-                  ? "border-[#BBF7D0] bg-[#ECFDF3] text-[#166534]"
-                  : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+                  ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok)]"
+                  : "border-[var(--err-border)] bg-[var(--err-soft)] text-[var(--err)]"
               }`}
             >
-              <span className="font-semibold">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
                 {bundle.sql_report.valid
-                  ? `Validé en sandbox SQLite (${bundle.sql_report.tables_created.length} tables, ${bundle.sql_report.rows_inserted} lignes fictives testées, essai ${bundle.sql_report.attempts})`
+                  ? `Validé en sandbox SQLite (${bundle.sql_report.tables_created.length} tables · ${bundle.sql_report.rows_inserted} lignes fictives · essai ${bundle.sql_report.attempts})`
                   : `Erreurs SQLite : ${bundle.sql_report.errors.join(" ; ")}`}
               </span>
-              <span className="font-mono text-[11px]">
+              <code className="text-[11px] opacity-90">
                 PRAGMA foreign_keys = ON
-              </span>
+              </code>
             </div>
           )}
-          <pre className="max-h-112 overflow-auto rounded border border-[#E4E0D6] bg-[#FAF9F6] p-3 text-xs leading-relaxed text-[#111827]">
-            {currentContent}
-          </pre>
+          <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)]">
+            <div className="flex items-center justify-between border-b border-[var(--border)] px-3.5 py-1.5 font-mono text-[10px] text-[var(--ink-faint)]">
+              <span>
+                {bundle.model.name.toLowerCase().replace(/\s+/g, "_")}.
+                {currentMeta.ext}
+              </span>
+              <span className="tabular-nums">
+                {currentContent.split("\n").length} lignes
+              </span>
+            </div>
+            <pre className="max-h-[460px] overflow-auto p-4 text-xs leading-relaxed text-[var(--ink)]">
+              {currentContent}
+            </pre>
+          </div>
         </div>
       )}
     </div>

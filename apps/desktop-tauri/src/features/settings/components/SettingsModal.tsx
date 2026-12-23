@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  AlertCircle,
   CheckCircle2,
   FolderOpen,
   KeyRound,
@@ -13,6 +14,7 @@ import {
   fetchApiSettings,
   saveApiSettings,
 } from "../../../shared/api/bridge";
+import { extractErrorMessage } from "../../../shared/utils/errors";
 import type {
   ApiSettingItem,
   SettingsSnapshot,
@@ -57,9 +59,10 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
       .catch((err: unknown) => {
         if (!active) return;
         setError(
-          err instanceof Error
-            ? err.message
-            : "Impossible de charger les paramètres locaux."
+          extractErrorMessage(
+            err,
+            "Impossible de charger les paramètres locaux."
+          )
         );
       })
       .finally(() => {
@@ -112,9 +115,7 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
       setSavedNotice("Clés sauvegardées en local et routeur rechargé à chaud.");
       onSaved();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Échec de la sauvegarde locale."
-      );
+      setError(extractErrorMessage(err, "Échec de la sauvegarde locale."));
     } finally {
       setIsSaving(false);
     }
@@ -129,20 +130,25 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
     >
-      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#E4E0D6] bg-white shadow-xl">
-        <header className="flex items-center justify-between border-b border-[#E4E0D6] bg-[#FAF9F6] px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-[#A46F14]" />
+      <div
+        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)]"
+        style={{ boxShadow: "var(--shadow-float)" }}
+      >
+        <header className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg-subtle)]/70 px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
+              <KeyRound className="h-3.5 w-3.5" />
+            </span>
             <div>
               <h2
                 id="settings-modal-title"
-                className="text-sm font-bold text-[#111827]"
+                className="text-sm font-bold text-[var(--ink)]"
               >
                 Paramètres · Clés API &amp; Connecteurs
               </h2>
-              <p className="text-[11px] text-[#6B7280]">
+              <p className="text-[11px] text-[var(--ink-muted)]">
                 Enregistrées localement sur votre PC · rechargement à chaud sans
                 redémarrer
               </p>
@@ -152,7 +158,7 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Fermer les paramètres"
-            className="rounded-md p-1.5 text-[#6B7280] transition-colors hover:bg-[#E4E0D6]/60 hover:text-[#111827]"
+            className="rounded-md p-1.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -160,13 +166,13 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
 
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
           {snapshot && (
-            <div className="flex items-start gap-2 rounded-md border border-[#E4E0D6] bg-[#F7F5F0] px-3 py-2 text-[11px] text-[#374151]">
-              <FolderOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A46F14]" />
+            <div className="flex items-start gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2 text-[11px]">
+              <FolderOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
               <div className="min-w-0">
-                <div className="font-semibold text-[#111827]">
+                <div className="font-semibold text-[var(--ink)]">
                   Fichier .env local
                 </div>
-                <div className="truncate font-mono text-[10px] text-[#4B5563]">
+                <div className="truncate font-mono text-[10px] text-[var(--ink-muted)]">
                   {snapshot.env_path}
                 </div>
               </div>
@@ -174,26 +180,27 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
           )}
 
           {error && (
-            <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
-              {error}
+            <div className="flex items-start gap-2 rounded-lg border border-[var(--err-border)] bg-[var(--err-soft)] px-3 py-2 text-xs text-[var(--err)]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
           {savedNotice && (
-            <div className="flex items-center gap-2 rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-xs text-[#166534]">
+            <div className="flex items-center gap-2 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-soft)] px-3 py-2 text-xs text-[var(--ok)]">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               {savedNotice}
             </div>
           )}
 
           {isLoading ? (
-            <div className="py-10 text-center text-xs text-[#6B7280]">
+            <div className="py-10 text-center text-xs text-[var(--ink-muted)]">
               Chargement de la configuration locale…
             </div>
           ) : (
             <>
               <SettingSection
-                title="Fournisseurs IA (Routeur Multi-LLMs + Voix)"
+                title="Fournisseurs IA (Routeur Multi-LLMs + Voix Whisper)"
                 items={llmItems}
                 drafts={drafts}
                 clearKeys={clearKeys}
@@ -213,16 +220,16 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E0D6] bg-[#FAF9F6] px-5 py-3">
-          <span className="inline-flex items-center gap-1.5 text-[11px] text-[#4B5563]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#166534]" />
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--bg-subtle)]/70 px-5 py-3">
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[var(--ok)]" />
             Les secrets déjà enregistrés ne sont jamais réaffichés en clair
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md border border-[#D8D3C8] bg-white px-3 py-1.5 text-xs font-semibold text-[#374151] transition-colors hover:border-[#111827]"
+              className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)]"
             >
               Fermer
             </button>
@@ -230,7 +237,7 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
               type="button"
               disabled={isSaving || isLoading || !snapshot}
               onClick={() => void handleSave()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#111827] px-3.5 py-1.5 text-xs font-semibold text-white transition-transform hover:bg-[#1F2937] active:scale-[0.97] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition-transform hover:bg-[var(--accent-hover)] active:scale-[0.97] disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${isSaving ? "animate-spin" : ""}`}
@@ -264,34 +271,34 @@ function SettingSection({
   if (items.length === 0) return null;
 
   return (
-    <section className="space-y-2.5">
-      <h3 className="text-[11px] font-bold tracking-wider text-[#4B5563] uppercase">
+    <section className="space-y-2">
+      <h3 className="text-[10px] font-bold tracking-wider text-[var(--ink-faint)] uppercase">
         {title}
       </h3>
-      <div className="divide-y divide-[#EFECE4] rounded-md border border-[#E4E0D6]">
+      <div className="divide-y divide-[var(--border)] overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)]/35">
         {items.map((item) => {
           const markedForClear = clearKeys.includes(item.key);
           const isSet = item.configured && !markedForClear;
           return (
             <div
               key={item.key}
-              className="grid grid-cols-1 gap-2 px-3 py-2.5 sm:grid-cols-12 sm:items-center"
+              className="grid grid-cols-1 gap-2 px-3.5 py-2.5 sm:grid-cols-12 sm:items-center"
             >
               <div className="sm:col-span-5">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-semibold text-[#111827]">
-                    {item.label}
-                  </span>
+                <div className="text-xs font-semibold text-[var(--ink)]">
+                  {item.label}
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5">
-                  <code className="font-mono text-[10px] text-[#6B7280]">
+                  <code className="font-mono text-[10px] text-[var(--ink-faint)]">
                     {item.key}
                   </code>
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
-                      isSet
-                        ? "bg-[#DCFCE7] text-[#166534]"
-                        : "bg-[#F3F4F6] text-[#6B7280]"
+                    className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold ${
+                      markedForClear
+                        ? "border-[var(--err-border)] bg-[var(--err-soft)] text-[var(--err)]"
+                        : isSet
+                          ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok)]"
+                          : "border-[var(--border)] bg-[var(--bg-panel)] text-[var(--ink-faint)]"
                     }`}
                   >
                     {markedForClear
@@ -315,7 +322,7 @@ function SettingSection({
                       ? `Actuel : ${item.value_preview} (laisser vide pour garder)`
                       : item.placeholder
                   }
-                  className="w-full rounded-md border border-[#D8D3C8] bg-[#FAF9F6] px-2.5 py-1.5 font-mono text-xs text-[#111827] placeholder:font-sans placeholder:text-[#9CA3AF] focus:border-[#A46F14] focus:bg-white focus:outline-none"
+                  className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1.5 font-mono text-xs text-[var(--ink)] placeholder:font-sans placeholder:text-[var(--ink-faint)] focus:border-[var(--accent)] focus:outline-none"
                 />
                 {item.configured && !markedForClear && (
                   <button
@@ -323,7 +330,7 @@ function SettingSection({
                     title={`Effacer ${item.key}`}
                     aria-label={`Effacer ${item.key}`}
                     onClick={() => onClear(item.key)}
-                    className="rounded-md border border-[#E4E0D6] p-1.5 text-[#6B7280] transition-colors hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#991B1B]"
+                    className="rounded-md border border-[var(--border)] bg-[var(--bg-panel)] p-1.5 text-[var(--ink-muted)] transition-colors hover:border-[var(--err-border)] hover:bg-[var(--err-soft)] hover:text-[var(--err)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
