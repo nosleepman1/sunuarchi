@@ -202,7 +202,7 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
               type="button"
               disabled={isSyncing || selected.length === 0}
               onClick={() => void handleSync()}
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white transition-transform hover:bg-[var(--accent-hover)] active:scale-[0.97] disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--btn-solid-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-solid-fg)] transition-transform hover:bg-[var(--btn-solid-hover)] active:scale-[0.97] disabled:opacity-40"
             >
               {isSyncing ? (
                 <>

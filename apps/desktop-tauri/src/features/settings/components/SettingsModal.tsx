@@ -133,8 +133,8 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)]"
-        style={{ boxShadow: "var(--shadow-float)" }}
+        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-panel)]"
+        style={{ boxShadow: "var(--shadow-modal)" }}
       >
         <header className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg-subtle)]/70 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -237,7 +237,7 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
               type="button"
               disabled={isSaving || isLoading || !snapshot}
               onClick={() => void handleSave()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition-transform hover:bg-[var(--accent-hover)] active:scale-[0.97] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--btn-solid-bg)] px-3.5 py-1.5 text-xs font-semibold text-[var(--btn-solid-fg)] transition-transform hover:bg-[var(--btn-solid-hover)] active:scale-[0.97] disabled:opacity-40"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${isSaving ? "animate-spin" : ""}`}

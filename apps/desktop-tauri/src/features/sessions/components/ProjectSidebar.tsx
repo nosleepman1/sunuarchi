@@ -1,13 +1,5 @@
 import { useState } from "react";
-import {
-  Database,
-  FolderKanban,
-  KeyRound,
-  Plus,
-  Search,
-  Wifi,
-  WifiOff,
-} from "lucide-react";
+import { Database, KeyRound, Search, SquarePen } from "lucide-react";
 
 import type {
   ProjectRecord,
@@ -38,22 +30,23 @@ export function ProjectSidebar({
     ? projects.filter(
         (p) =>
           p.name.toLowerCase().includes(normalizedQuery) ||
-          p.summary.toLowerCase().includes(normalizedQuery) ||
-          p.domain.toLowerCase().includes(normalizedQuery)
+          p.summary.toLowerCase().includes(normalizedQuery)
       )
     : projects;
 
+  const activeLlms = providers.filter((p) => p.configured).length;
+
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-panel)]">
-      {/* Top Action: New Session */}
-      <div className="space-y-2 border-b border-[var(--border)] p-3">
+    <aside className="flex w-[232px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)]">
+      {/* Top Action Row (quiet monochrome, zero loud blue CTA) */}
+      <div className="space-y-1.5 p-2.5">
         <button
           type="button"
           onClick={onNewSession}
-          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white transition-transform hover:bg-[var(--accent-hover)] active:scale-[0.97]"
+          className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] active:scale-[0.98]"
         >
-          <Plus className="h-3.5 w-3.5" />
-          Nouvelle analyse
+          <SquarePen className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+          <span>Nouvelle session</span>
         </button>
 
         <div className="relative">
@@ -62,18 +55,18 @@ export function ProjectSidebar({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filtrer les sessions…"
-            aria-label="Filtrer les sessions locales"
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] py-1.5 pr-2.5 pl-8 text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--accent-border)] focus:bg-[var(--bg-panel)] focus:outline-none"
+            placeholder="Rechercher…"
+            aria-label="Rechercher une session"
+            className="h-7 w-full rounded-lg border border-transparent bg-[var(--bg-subtle)] pr-2.5 pl-8 text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--border-strong)] focus:outline-none"
           />
         </div>
       </div>
 
-      {/* Saved SQLite Sessions */}
-      <div className="flex-1 overflow-y-auto px-2.5 py-2.5">
-        <div className="mb-2 flex items-center justify-between px-1.5">
-          <span className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider text-[var(--ink-faint)] uppercase">
-            <FolderKanban className="h-3 w-3" /> Sessions locales
+      {/* Flat Monochrome Sessions List */}
+      <div className="flex-1 overflow-y-auto px-2 pb-2">
+        <div className="flex items-center justify-between px-2 py-1.5">
+          <span className="text-[11px] font-medium text-[var(--ink-faint)]">
+            Sessions
           </span>
           <span className="font-mono text-[10px] text-[var(--ink-faint)] tabular-nums">
             {filteredProjects.length}
@@ -81,13 +74,13 @@ export function ProjectSidebar({
         </div>
 
         {filteredProjects.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-[var(--border)] px-3 py-4 text-xs text-[var(--ink-faint)]">
+          <p className="px-2 py-3 text-xs text-[var(--ink-faint)]">
             {projects.length === 0
-              ? "Aucune session enregistrée. Lancez votre première analyse GL."
-              : "Aucune session ne correspond à ce filtre."}
+              ? "Aucune session enregistrée."
+              : "Aucun résultat."}
           </p>
         ) : (
-          <ul className="space-y-1">
+          <ul className="space-y-0.5">
             {filteredProjects.map((proj) => {
               const isActive = proj.id === activeProjectId;
               return (
@@ -95,27 +88,18 @@ export function ProjectSidebar({
                   <button
                     type="button"
                     onClick={() => onSelectProject(proj)}
-                    className={`relative w-full rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                    className={`flex w-full flex-col rounded-lg px-2.5 py-2 text-left transition-colors ${
                       isActive
-                        ? "border-[var(--accent-border)] bg-[var(--accent-soft)]"
-                        : "border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-subtle)]"
+                        ? "bg-[var(--bg-hover)] text-[var(--ink)]"
+                        : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
                     }`}
                   >
-                    {isActive && (
-                      <span className="absolute top-2 bottom-2 left-0 w-0.5 rounded-r bg-[var(--accent)]" />
-                    )}
-                    <div className="truncate text-xs font-semibold text-[var(--ink)]">
+                    <span className="truncate text-xs font-medium text-[var(--ink)]">
                       {proj.name}
-                    </div>
-                    <div className="mt-0.5 line-clamp-2 text-[11px] text-[var(--ink-muted)]">
+                    </span>
+                    <span className="mt-0.5 truncate text-[11px] text-[var(--ink-faint)]">
                       {proj.summary}
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] tabular-nums">
-                      <span className="font-mono font-medium text-[var(--accent)]">
-                        {proj.budget_min_fcfa.toLocaleString("fr-FR")}–
-                        {proj.budget_max_fcfa.toLocaleString("fr-FR")} F
-                      </span>
-                    </div>
+                    </span>
                   </button>
                 </li>
               );
@@ -124,47 +108,25 @@ export function ProjectSidebar({
         )}
       </div>
 
-      {/* Bottom Compact Telemetry + Settings Footer */}
-      <div className="space-y-2 border-t border-[var(--border)] bg-[var(--bg-subtle)]/50 p-3">
-        <div className="flex items-center justify-between text-[10px] text-[var(--ink-faint)]">
-          <span className="inline-flex items-center gap-1 font-medium">
-            <Database className="h-3 w-3 text-[var(--ok)]" /> SQLite embarqué
+      {/* Minimal Bottom Footer */}
+      <div className="border-t border-[var(--border)] p-2">
+        <div className="flex items-center justify-between px-2 py-1 text-[11px] text-[var(--ink-faint)]">
+          <span className="inline-flex items-center gap-1.5">
+            <Database className="h-3 w-3 text-[var(--ok)]" />
+            <span>SQLite</span>
           </span>
-          <span className="font-mono tabular-nums">
-            {providers.filter((p) => p.configured).length}/{providers.length}{" "}
-            LLM
+          <span className="font-mono text-[10px] tabular-nums">
+            {activeLlms} LLM actif{activeLlms > 1 ? "s" : ""}
           </span>
-        </div>
-
-        <div className="flex flex-wrap gap-1">
-          {providers.map((p) => (
-            <span
-              key={p.kind}
-              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                p.configured
-                  ? "border border-[var(--border)] bg-[var(--bg-panel)] text-[var(--ink)]"
-                  : "text-[var(--ink-faint)] opacity-55"
-              }`}
-            >
-              {p.offline ? (
-                <WifiOff className="h-2.5 w-2.5" />
-              ) : (
-                <Wifi
-                  className={`h-2.5 w-2.5 ${p.configured ? "text-[var(--ok)]" : ""}`}
-                />
-              )}
-              {p.kind}
-            </span>
-          ))}
         </div>
 
         <button
           type="button"
           onClick={onOpenSettings}
-          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] active:scale-[0.98]"
+          className="mt-0.5 flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
         >
-          <KeyRound className="h-3.5 w-3.5 text-[var(--accent)]" />
-          Paramètres · Clés API
+          <KeyRound className="h-3.5 w-3.5" />
+          <span>Paramètres · Clés API</span>
         </button>
       </div>
     </aside>

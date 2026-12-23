@@ -93,9 +93,9 @@ export function SprintsEstimateView({ bundle }: SprintsEstimateViewProps) {
                       {task.title}
                     </h4>
                     <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
                         task.priority === "P0"
-                          ? "bg-[var(--accent)] text-white"
+                          ? "bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)]"
                           : "border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
                       }`}
                     >

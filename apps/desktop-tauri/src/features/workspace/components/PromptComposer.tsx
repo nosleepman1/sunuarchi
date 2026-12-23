@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
   Loader2,
   Mic,
   Paperclip,
@@ -11,12 +12,19 @@ import {
 
 import { transcribeVoiceBase64 } from "../../../shared/api/bridge";
 import { extractErrorMessage } from "../../../shared/utils/errors";
+import type {
+  ProviderInfo,
+  ProviderKind,
+} from "../../../shared/schemas/sunuarchi";
 
 interface PromptComposerProps {
   need: string;
   onChangeNeed: (value: string) => void;
   onSubmit: () => void;
   isLoading: boolean;
+  providers: ProviderInfo[];
+  selectedProvider: ProviderKind | null;
+  onSelectProvider: (kind: ProviderKind | null) => void;
 }
 
 export const SCENARIO_PRESETS: readonly { label: string; prompt: string }[] = [
@@ -47,6 +55,9 @@ export function PromptComposer({
   onChangeNeed,
   onSubmit,
   isLoading,
+  providers,
+  selectedProvider,
+  onSelectProvider,
 }: PromptComposerProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -57,12 +68,12 @@ export function PromptComposer({
 
   async function runTranscription(blob: Blob, filename: string): Promise<void> {
     setIsTranscribing(true);
-    setVoiceNotice({ tone: "info", text: "Transcription Whisper en cours…" });
+    setVoiceNotice({ tone: "info", text: "Transcription Whisper…" });
     try {
       const base64 = await blobToBase64(blob);
       const text = await transcribeVoiceBase64(base64, filename);
       onChangeNeed(need.trim() ? `${need.trim()}\n${text}` : text);
-      setVoiceNotice({ tone: "ok", text: "Audio transcrit avec succès." });
+      setVoiceNotice({ tone: "ok", text: "Audio transcrit." });
     } catch (err) {
       setVoiceNotice({
         tone: "error",
@@ -105,7 +116,7 @@ export function PromptComposer({
       setIsRecording(true);
       setVoiceNotice({
         tone: "info",
-        text: "Écoute en cours… cliquez sur Arrêter pour transcrire.",
+        text: "Enregistrement… cliquez sur Arrêter.",
       });
     } catch (err) {
       setVoiceNotice({
@@ -137,68 +148,69 @@ export function PromptComposer({
   }
 
   const canSubmit = !isLoading && !isTranscribing && need.trim().length >= 8;
+  const activeCount = providers.filter((p) => p.configured).length;
 
   return (
     <div
-      className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-2.5 transition-colors focus-within:border-[var(--accent)]"
-      style={{ boxShadow: "var(--shadow-float)" }}
+      className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 transition-colors focus-within:border-[var(--ink-faint)]"
+      style={{ boxShadow: "var(--shadow-composer)" }}
     >
       <textarea
         rows={3}
         value={need}
         onChange={(e) => onChangeNeed(e.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="Décrivez votre projet logiciel (acteurs, règles métier, paiements Wave/OM…)"
-        className="w-full resize-none bg-transparent px-1.5 py-1 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none"
+        placeholder="Décrivez votre besoin logiciel, ou dictez au micro…"
+        className="w-full resize-none bg-transparent px-1 py-0.5 text-[13px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none"
       />
 
       {voiceNotice && (
         <div
-          className={`mb-2 flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+          className={`mb-2 flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] ${
             voiceNotice.tone === "error"
-              ? "border-[var(--err-border)] bg-[var(--err-soft)] text-[var(--err)]"
+              ? "bg-[var(--err-soft)] text-[var(--err)]"
               : voiceNotice.tone === "ok"
-                ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok)]"
-                : "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                ? "bg-[var(--ok-soft)] text-[var(--ok)]"
+                : "bg-[var(--bg-hover)] text-[var(--ink-muted)]"
           }`}
         >
           {voiceNotice.tone === "error" ? (
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           ) : voiceNotice.tone === "ok" ? (
-            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           ) : (
-            <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
           )}
-          <span className="min-w-0 break-words">{voiceNotice.text}</span>
+          <span className="min-w-0 truncate">{voiceNotice.text}</span>
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2">
+      {/* Antigravity-style Inner Bottom Toolbar */}
+      <div className="mt-1.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
+          {/* Mic Dictation Icon/Pill */}
           <button
             type="button"
             disabled={isLoading || isTranscribing}
             onClick={() => void toggleRecording()}
-            title={isRecording ? "Arrêter la dictée" : "Dicter au micro (Whisper)"}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-transform active:scale-[0.97] disabled:opacity-50 ${
+            title={isRecording ? "Arrêter la dictée" : "Dicter au micro"}
+            className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors active:scale-[0.97] disabled:opacity-45 ${
               isRecording
-                ? "border-[var(--err-border)] bg-[var(--err-soft)] text-[var(--err)]"
-                : "border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--ink-muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+                ? "bg-[var(--err-soft)] text-[var(--err)]"
+                : "text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
             }`}
           >
             {isRecording ? (
               <>
                 <Square className="h-3 w-3 fill-current" />
-                <span>Arrêter</span>
+                <span>Stop</span>
               </>
             ) : (
-              <>
-                <Mic className="h-3.5 w-3.5" />
-                <span>Dicter</span>
-              </>
+              <Mic className="h-3.5 w-3.5" />
             )}
           </button>
 
+          {/* Audio Upload */}
           <input
             ref={fileInputRef}
             type="file"
@@ -212,36 +224,61 @@ export function PromptComposer({
             onClick={() => fileInputRef.current?.click()}
             title="Importer une note vocale (.mp3, .wav, .m4a, .ogg, .webm)"
             aria-label="Importer un fichier audio"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)] disabled:opacity-50"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-45"
           >
             <Paperclip className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Audio</span>
           </button>
+
+          {/* Inline Model Selector Pill (exact Antigravity placement) */}
+          <div className="relative flex items-center">
+            <select
+              aria-label="Modèle LLM"
+              value={selectedProvider ?? "auto"}
+              onChange={(e) => {
+                const val = e.target.value;
+                onSelectProvider(
+                  val === "auto" ? null : (val as ProviderKind)
+                );
+              }}
+              className="h-7 appearance-none rounded-lg bg-transparent py-0 pr-6 pl-2 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus:outline-none"
+            >
+              <option value="auto" className="bg-[var(--bg-panel)]">
+                Auto ({activeCount})
+              </option>
+              {providers.map((provider) => (
+                <option
+                  key={provider.kind}
+                  value={provider.kind}
+                  className="bg-[var(--bg-panel)]"
+                >
+                  {provider.label}
+                  {provider.offline
+                    ? " · Offline"
+                    : provider.configured
+                      ? ""
+                      : " (clé requise)"}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-[var(--ink-faint)]" />
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="hidden font-mono text-[10px] text-[var(--ink-faint)] sm:inline">
-            Ctrl+↵
-          </span>
-          <button
-            type="button"
-            disabled={!canSubmit}
-            onClick={onSubmit}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 text-xs font-semibold text-white transition-transform hover:bg-[var(--accent-hover)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Exécution…</span>
-              </>
-            ) : (
-              <>
-                <span>Lancer</span>
-                <ArrowUp className="h-3.5 w-3.5" />
-              </>
-            )}
-          </button>
-        </div>
+        {/* Circular Monochrome Send Button (exact Antigravity/Claude/Cursor ergonomics) */}
+        <button
+          type="button"
+          disabled={!canSubmit}
+          onClick={onSubmit}
+          title="Lancer les 4 agents (Ctrl+Entrée)"
+          aria-label="Lancer l'analyse"
+          className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)] transition-transform hover:bg-[var(--btn-solid-hover)] active:scale-[0.94] disabled:cursor-not-allowed disabled:opacity-30"
+        >
+          {isLoading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <ArrowUp className="h-4 w-4" />
+          )}
+        </button>
       </div>
     </div>
   );

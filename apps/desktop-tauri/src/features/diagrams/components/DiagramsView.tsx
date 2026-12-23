@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Check,
   CheckCircle2,
@@ -12,7 +12,7 @@ import {
 import type { AnalysisBundle } from "../../../shared/schemas/sunuarchi";
 import { MermaidCanvas } from "./MermaidCanvas";
 
-type DiagramTab =
+export type DiagramTab =
   | "mcd_svg"
   | "uml_class"
   | "mld_er"
@@ -66,7 +66,7 @@ const DIAGRAM_TABS: readonly {
   },
   {
     id: "sql",
-    label: "SQL Validé",
+    label: "SQL",
     ext: "sql",
     mime: "text/plain",
     visual: false,
@@ -89,12 +89,20 @@ const DIAGRAM_TABS: readonly {
 
 interface DiagramsViewProps {
   bundle: AnalysisBundle;
+  requestedTab?: DiagramTab;
 }
 
-export function DiagramsView({ bundle }: DiagramsViewProps) {
-  const [active, setActive] = useState<DiagramTab>("mcd_svg");
+export function DiagramsView({ bundle, requestedTab }: DiagramsViewProps) {
+  const [active, setActive] = useState<DiagramTab>(requestedTab ?? "mcd_svg");
   const [copied, setCopied] = useState(false);
   const [zoom, setZoom] = useState(100);
+
+  useEffect(() => {
+    if (requestedTab) {
+      setActive(requestedTab);
+      setZoom(100);
+    }
+  }, [requestedTab]);
 
   const currentContent = getTabContent(bundle, active);
   const currentMeta =
@@ -118,9 +126,9 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
 
   return (
     <div className="space-y-3">
-      {/* Toolbar: Artifact Switcher + Zoom + Export */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
-        <div className="flex flex-wrap gap-1">
+      {/* Quiet Monochrome Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+        <div className="flex flex-wrap gap-0.5">
           {DIAGRAM_TABS.map((tab) => (
             <button
               key={tab.id}
@@ -129,10 +137,10 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
                 setActive(tab.id);
                 setZoom(100);
               }}
-              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 active === tab.id
-                  ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                  : "border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--ink-muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+                  ? "bg-[var(--bg-hover)] text-[var(--ink)]"
+                  : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
               }`}
             >
               {tab.label}
@@ -140,7 +148,7 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           {currentMeta.visual && (
             <div className="flex items-center rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5">
               <button
@@ -151,7 +159,7 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
               >
                 <ZoomOut className="h-3.5 w-3.5" />
               </button>
-              <span className="min-w-[42px] text-center font-mono text-[10px] text-[var(--ink-muted)] tabular-nums">
+              <span className="min-w-[40px] text-center font-mono text-[10px] text-[var(--ink-muted)] tabular-nums">
                 {zoom}%
               </span>
               <button
@@ -178,7 +186,7 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
           <button
             type="button"
             onClick={() => void handleCopy()}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
           >
             {copied ? (
               <>
@@ -186,7 +194,7 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5 text-[var(--ink-muted)]" /> Copier
+                <Copy className="h-3.5 w-3.5" /> Copier
               </>
             )}
           </button>
@@ -194,17 +202,16 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
           <button
             type="button"
             onClick={handleDownload}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 font-mono text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 font-mono text-[11px] text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
           >
-            <Download className="h-3.5 w-3.5 text-[var(--ink-muted)]" /> .
-            {currentMeta.ext}
+            <Download className="h-3.5 w-3.5" /> .{currentMeta.ext}
           </button>
         </div>
       </div>
 
-      {/* Visual Canvas (high-contrast studio canvas for SVG legibility in both themes) */}
+      {/* High-contrast Diagram Canvas */}
       {active === "mcd_svg" && (
-        <div className="min-h-[420px] overflow-auto rounded-lg border border-[var(--border)] bg-white p-5">
+        <div className="min-h-[440px] overflow-auto rounded-xl border border-[var(--border)] bg-white p-5">
           <div
             className="inline-block min-w-full origin-top-left transition-transform duration-150"
             style={{ transform: `scale(${zoom / 100})` }}
@@ -222,29 +229,29 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
         <MermaidCanvas definition={currentContent} zoomPercent={zoom} />
       )}
 
-      {/* Code / SQL / PlantUML / StarUML Inspector */}
+      {/* Code Viewer */}
       {(active === "sql" || active === "plantuml" || active === "staruml") && (
         <div className="space-y-2.5">
           {active === "sql" && (
             <div
-              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs ${
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
                 bundle.sql_report.valid
                   ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok)]"
                   : "border-[var(--err-border)] bg-[var(--err-soft)] text-[var(--err)]"
               }`}
             >
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                 {bundle.sql_report.valid
-                  ? `Validé en sandbox SQLite (${bundle.sql_report.tables_created.length} tables · ${bundle.sql_report.rows_inserted} lignes fictives · essai ${bundle.sql_report.attempts})`
+                  ? `Validé en sandbox SQLite (${bundle.sql_report.tables_created.length} tables · ${bundle.sql_report.rows_inserted} lignes · essai ${bundle.sql_report.attempts})`
                   : `Erreurs SQLite : ${bundle.sql_report.errors.join(" ; ")}`}
               </span>
-              <code className="text-[11px] opacity-90">
+              <code className="text-[11px] opacity-85">
                 PRAGMA foreign_keys = ON
               </code>
             </div>
           )}
-          <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)]">
+          <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]">
             <div className="flex items-center justify-between border-b border-[var(--border)] px-3.5 py-1.5 font-mono text-[10px] text-[var(--ink-faint)]">
               <span>
                 {bundle.model.name.toLowerCase().replace(/\s+/g, "_")}.
@@ -254,7 +261,7 @@ export function DiagramsView({ bundle }: DiagramsViewProps) {
                 {currentContent.split("\n").length} lignes
               </span>
             </div>
-            <pre className="max-h-[460px] overflow-auto p-4 text-xs leading-relaxed text-[var(--ink)]">
+            <pre className="max-h-[480px] overflow-auto p-4 text-xs leading-relaxed text-[var(--ink)]">
               {currentContent}
             </pre>
           </div>
