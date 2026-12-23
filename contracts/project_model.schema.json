@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nosleepman1/sunuarchi/contracts/project_model.schema.json",
+  "title": "SunuArchi ProjectModel",
+  "description": "Modèle JSON unique (source de vérité) produit par l'Agent Architecte GL pour générer Merise, UML, SQLite, PlantUML, StarUML et les Sprints.",
+  "type": "object",
+  "required": ["name", "summary", "domain", "actors", "use_cases", "entities", "associations", "sprints"],
+  "properties": {
+    "name": { "type": "string", "minLength": 2 },
+    "summary": { "type": "string", "minLength": 5 },
+    "domain": { "type": "string" },
+    "local_payments": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Moyens de paiement locaux détectés (ex: Wave, Orange Money, Espèces)"
+    },
+    "actors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "role"],
+        "properties": {
+          "name": { "type": "string" },
+          "role": { "type": "string" }
+        }
+      }
+    },
+    "use_cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "actor", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "actor": { "type": "string" },
+          "title": { "type": "string" },
+          "includes": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "entities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "attributes"],
+        "properties": {
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "attributes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["name", "data_type"],
+              "properties": {
+                "name": { "type": "string" },
+                "data_type": { "type": "string" },
+                "primary_key": { "type": "boolean", "default": false },
+                "nullable": { "type": "boolean", "default": false },
+                "unique": { "type": "boolean", "default": false }
+              }
+            }
+          },
+          "methods": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "associations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "from_entity", "from_card", "to_entity", "to_card"],
+        "properties": {
+          "name": { "type": "string" },
+          "from_entity": { "type": "string" },
+          "from_card": { "type": "string", "enum": ["0,1", "1,1", "0,n", "1,n"] },
+          "to_entity": { "type": "string" },
+          "to_card": { "type": "string", "enum": ["0,1", "1,1", "0,n", "1,n"] },
+          "attributes": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "sequence_flows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "message"],
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "api_endpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["method", "path", "summary"],
+        "properties": {
+          "method": { "type": "string" },
+          "path": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      }
+    },
+    "sprints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["number", "goal", "tasks"],
+        "properties": {
+          "number": { "type": "integer", "minimum": 1 },
+          "goal": { "type": "string" },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["title", "user_story", "priority", "hours", "role"],
+              "properties": {
+                "title": { "type": "string" },
+                "user_story": { "type": "string" },
+                "priority": { "type": "string", "enum": ["P0", "P1", "P2"] },
+                "hours": { "type": "integer", "minimum": 1 },
+                "role": { "type": "string" },
+                "acceptance_criteria": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "clarification_questions": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}
