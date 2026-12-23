@@ -1,3 +1,5 @@
+use std::sync::RwLock;
+
 use async_trait::async_trait;
 use reqwest::Client;
 use tracing::warn;
@@ -10,7 +12,7 @@ use crate::llm::{LlmBackend, LlmRequest, LlmResponse};
 /// -> DeepSeek -> Claude -> OpenAI -> Ollama hors-ligne) en cas d'erreur `429` ou coupure Wi-Fi.
 pub struct MultiLlmRouter {
     client: Client,
-    config: ProviderConfig,
+    config: RwLock<ProviderConfig>,
 }
 
 impl MultiLlmRouter {
@@ -21,22 +23,37 @@ impl MultiLlmRouter {
     pub fn new(config: ProviderConfig) -> Self {
         Self {
             client: Client::new(),
-            config,
+            config: RwLock::new(config),
         }
     }
 
-    fn ordered_candidates(&self, request: &LlmRequest) -> Vec<&ProviderEndpoint> {
-        let mut ordered: Vec<&ProviderEndpoint> = Vec::with_capacity(self.config.endpoints.len());
+    /// Remplace la configuration active du routeur à chaud (sans recréer le client HTTP).
+    pub fn replace_config(&self, config: ProviderConfig) {
+        if let Ok(mut guard) = self.config.write() {
+            *guard = config;
+        }
+    }
+
+    /// Recharge à chaud la liste des fournisseurs LLM depuis les variables d'environnement courantes.
+    pub fn reload_from_env(&self) {
+        self.replace_config(ProviderConfig::from_env());
+    }
+
+    fn ordered_candidates(&self, request: &LlmRequest) -> Vec<ProviderEndpoint> {
+        let Ok(guard) = self.config.read() else {
+            return Vec::new();
+        };
+        let mut ordered: Vec<ProviderEndpoint> = Vec::with_capacity(guard.endpoints.len());
         if let Some(preferred) = request.preferred_provider {
-            for ep in &self.config.endpoints {
+            for ep in &guard.endpoints {
                 if ep.kind == preferred {
-                    ordered.push(ep);
+                    ordered.push(ep.clone());
                 }
             }
         }
-        for ep in &self.config.endpoints {
+        for ep in &guard.endpoints {
             if request.preferred_provider != Some(ep.kind) {
-                ordered.push(ep);
+                ordered.push(ep.clone());
             }
         }
         ordered
@@ -54,7 +71,7 @@ impl LlmBackend for MultiLlmRouter {
         }
 
         let mut failures = Vec::new();
-        for ep in candidates {
+        for ep in &candidates {
             match call_endpoint(&self.client, ep, request).await {
                 Ok(response) => return Ok(response),
                 Err(err) => {
@@ -68,7 +85,14 @@ impl LlmBackend for MultiLlmRouter {
     }
 
     fn available_providers(&self) -> Vec<ProviderInfo> {
-        self.config.summary()
+        self.config
+            .read()
+            .map(|guard| guard.summary())
+            .unwrap_or_default()
+    }
+
+    fn reload_config(&self) {
+        self.reload_from_env();
     }
 }
 
@@ -118,5 +142,29 @@ mod tests {
         assert_eq!(ordered[0].kind, ProviderKind::DeepSeek);
         assert_eq!(ordered[1].kind, ProviderKind::Groq);
         assert_eq!(ordered[2].kind, ProviderKind::Ollama);
+    }
+
+    #[test]
+    fn replace_config_hot_swaps_available_providers() {
+        let router = MultiLlmRouter::new(ProviderConfig { endpoints: vec![] });
+        assert!(router.available_providers().iter().all(|p| !p.configured));
+
+        router.replace_config(ProviderConfig {
+            endpoints: vec![ProviderEndpoint {
+                kind: ProviderKind::DeepSeek,
+                label: "DeepSeek".to_string(),
+                base_url: "https://example.invalid".to_string(),
+                api_key: "k-hot".to_string(),
+                model: "deepseek-chat".to_string(),
+                timeout_secs: 5,
+            }],
+        });
+
+        let deepseek = router
+            .available_providers()
+            .into_iter()
+            .find(|p| p.kind == ProviderKind::DeepSeek)
+            .expect("deepseek info");
+        assert!(deepseek.configured);
     }
 }

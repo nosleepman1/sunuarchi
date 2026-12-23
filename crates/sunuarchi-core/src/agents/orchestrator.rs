@@ -49,6 +49,11 @@ impl SunuArchiEngine {
         self.llm.available_providers()
     }
 
+    /// Recharge à chaud la liste des fournisseurs LLM après mise à jour des clés API locales.
+    pub fn reload_providers(&self) {
+        self.llm.reload_config();
+    }
+
     pub fn list_projects(&self) -> CoreResult<Vec<ProjectRecord>> {
         let guard = self
             .store

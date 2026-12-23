@@ -32,4 +32,6 @@ pub struct LlmResponse {
 pub trait LlmBackend: Send + Sync {
     async fn complete(&self, request: &LlmRequest) -> CoreResult<LlmResponse>;
     fn available_providers(&self) -> Vec<ProviderInfo>;
+    /// Recharge dynamiquement la configuration des fournisseurs depuis l'environnement.
+    fn reload_config(&self) {}
 }
