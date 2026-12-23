@@ -1,3 +1,4 @@
+use rusqlite::limits::Limit;
 use rusqlite::Connection;
 
 use crate::model::SqlValidationReport;
@@ -26,6 +27,9 @@ pub fn validate_sql_in_sandbox(
             };
         }
     };
+
+    // Bloque toute commande `ATTACH DATABASE` au niveau du moteur SQLite.
+    conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0);
 
     if let Err(e) = conn.execute_batch("PRAGMA foreign_keys = ON;") {
         errors.push(format!("Activation foreign_keys impossible : {e}"));
@@ -68,7 +72,8 @@ pub fn validate_sql_in_sandbox(
     let mut rows_inserted: usize = 0;
     let mut sample_checks_passed: usize = 0;
     for table in &tables_created {
-        let query = format!("SELECT COUNT(*) FROM \"{table}\"");
+        let escaped_table = table.replace('"', "\"\"");
+        let query = format!("SELECT COUNT(*) FROM \"{escaped_table}\"");
         match conn.query_row(&query, [], |row| row.get::<_, i64>(0)) {
             Ok(count) => {
                 rows_inserted += count.max(0) as usize;
@@ -147,5 +152,17 @@ mod tests {
         let fk_report = validate_sql_in_sandbox(valid_ddl, Some(bad_seed), 1);
         assert!(!fk_report.valid);
         assert!(fk_report.errors[0].contains("FOREIGN KEY"));
+    }
+
+    #[test]
+    fn blocks_attach_database_inside_memory_sandbox() {
+        let evil_ddl = r#"
+            ATTACH DATABASE './sunuarchi_evil_sandbox_test.db' AS prod;
+            CREATE TABLE client (id INTEGER PRIMARY KEY);
+        "#;
+        let report = validate_sql_in_sandbox(evil_ddl, None, 1);
+        assert!(!report.valid);
+        assert!(!report.errors.is_empty());
+        assert!(!std::path::Path::new("./sunuarchi_evil_sandbox_test.db").exists());
     }
 }

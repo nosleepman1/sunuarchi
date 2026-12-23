@@ -1,9 +1,11 @@
-//! Commandes IPC de synchronisation externe (**Trello, GitHub Issues, Slack, Gmail**)
+//! Commandes IPC de synchronisation externe (**Trello, ClickUp, GitHub Issues, Slack, Gmail**)
 //! et d'export complet du pack d'artefacts sur disque.
 
 use serde::Serialize;
 use sunuarchi_core::model::sanitize_ident;
-use sunuarchi_core::{execute_sync, AnalysisBundle, SyncOutcome, SyncRequest};
+use sunuarchi_core::{
+    connectors_status, execute_sync, AnalysisBundle, ConnectorStatus, SyncOutcome, SyncRequest,
+};
 use tauri::State;
 
 use crate::state::DesktopState;
@@ -13,11 +15,19 @@ use crate::state::DesktopState;
 pub struct ExportSummary {
     /// Dossier cible où les fichiers ont été écrits.
     pub output_dir: String,
-    /// Liste des noms de fichiers créés (`schema.sql`, `mcd.svg`, `diagram.puml`, `project.mdj`, etc.).
+    /// Liste des noms de fichiers créés (`model.json`, `schema.sql`, `seed.sql`, `mcd_merise.svg`,
+    /// `uml_classes.mmd`, `mld_er.mmd`, `uml_sequence.mmd`, `uml_activity.mmd`, `architecture.puml`, `project.mdj`).
     pub files: Vec<String>,
 }
 
-/// Synchronise le projet vers les connecteurs sélectionnés (Trello, GitHub Issues, Slack, Gmail).
+/// Retourne l'état de configuration des 5 connecteurs externes (Trello, ClickUp,
+/// GitHub Issues, Slack, Gmail) sans exposer aucune clé ni secret.
+#[tauri::command]
+pub fn get_connectors_status() -> Vec<ConnectorStatus> {
+    connectors_status()
+}
+
+/// Synchronise le projet vers les connecteurs sélectionnés (Trello, ClickUp, GitHub Issues, Slack, Gmail).
 ///
 /// Impose `request.confirmed == true` (*Human-in-the-Loop*) et bascule automatiquement
 /// en mode *Dry-Run* (export local dans `exports/`) si une clé manque ou en absence de réseau.
@@ -35,9 +45,9 @@ pub async fn sync_connectors(
         .map_err(|err| err.to_string())
 }
 
-/// Exporte tous les fichiers techniques du projet (`schema.sql`, `seed.sql`, `mcd.svg`,
-/// `classes.mmd`, `mld.mmd`, `sequence.mmd`, `activity.mmd`, `diagram.puml`, `project.mdj`, `model.json`)
-/// dans `exports/<nom_projet>/`.
+/// Exporte tous les fichiers techniques du projet (`model.json`, `schema.sql`, `seed.sql`,
+/// `mcd_merise.svg`, `uml_classes.mmd`, `mld_er.mmd`, `uml_sequence.mmd`, `uml_activity.mmd`,
+/// `architecture.puml`, `project.mdj`) dans `exports/<nom_projet>/`.
 ///
 /// # Errors
 /// Retourne une erreur d'écriture disque si le dossier cible n'est pas accessible.
@@ -84,4 +94,15 @@ pub fn export_artifacts_to_disk(
         output_dir: target_dir.to_string_lossy().to_string(),
         files,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ipc_connectors_status_returns_all_five_connectors() {
+        let statuses = get_connectors_status();
+        assert_eq!(statuses.len(), 5);
+    }
 }

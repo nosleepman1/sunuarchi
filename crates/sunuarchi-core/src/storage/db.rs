@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use chrono::Utc;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -137,6 +137,34 @@ CREATE TABLE IF NOT EXISTS tool_logs (
 );
 "#;
 
+/// Données consolidées à persister atomiquement à la fin d'une analyse SunuArchi.
+pub struct FullAnalysisPersist<'a> {
+    /// Nom du projet.
+    pub name: &'a str,
+    /// Résumé fonctionnel du projet.
+    pub summary: &'a str,
+    /// Domaine métier.
+    pub domain: &'a str,
+    /// Estimation basse en FCFA.
+    pub budget_min_fcfa: u64,
+    /// Estimation haute en FCFA.
+    pub budget_max_fcfa: u64,
+    /// Fournisseur LLM utilisé pour l'architecture.
+    pub provider: &'a str,
+    /// Besoin brut saisi par l'utilisateur.
+    pub user_need: &'a str,
+    /// Modèle JSON sérialisé.
+    pub model_json: &'a str,
+    /// Ensemble des artefacts déterministes générés.
+    pub artifacts: &'a GeneratedArtifacts,
+    /// Indique si le script SQL a passé la sandbox SQLite.
+    pub sql_valid: bool,
+    /// Sprints Agile générés.
+    pub sprints: &'a [Sprint],
+    /// Journaux d'exécution des agents.
+    pub step_logs: &'a [AgentStepLog],
+}
+
 /// Base de données locale persistante (`sunuarchi.db`) sauvegardant projets,
 /// sessions, messages, versions de diagrammes, sprints et journaux d'outils.
 pub struct LocalStore {
@@ -216,6 +244,31 @@ impl LocalStore {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
+    /// Récupère un projet par son identifiant unique, ou `Ok(None)` s'il n'existe pas.
+    ///
+    /// # Errors
+    /// Retourne une erreur SQLite si la requête échoue.
+    pub fn get_project(&self, project_id: &str) -> CoreResult<Option<ProjectRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, name, summary, domain, budget_min_fcfa, budget_max_fcfa, created_at, updated_at
+             FROM projects WHERE id = ?1",
+        )?;
+        stmt.query_row(params![project_id], |row| {
+            Ok(ProjectRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                summary: row.get(2)?,
+                domain: row.get(3)?,
+                budget_min_fcfa: row.get::<_, i64>(4)?.max(0) as u64,
+                budget_max_fcfa: row.get::<_, i64>(5)?.max(0) as u64,
+                created_at: row.get(6)?,
+                updated_at: row.get(7)?,
+            })
+        })
+        .optional()
+        .map_err(Into::into)
+    }
+
     pub fn create_session(
         &self,
         project_id: &str,
@@ -261,6 +314,29 @@ impl LocalStore {
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    /// Récupère la session la plus récente d'un projet donné, ou `Ok(None)` s'il n'en possède pas.
+    ///
+    /// # Errors
+    /// Retourne une erreur SQLite si la requête échoue.
+    pub fn get_latest_session(&self, project_id: &str) -> CoreResult<Option<SessionRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, project_id, title, provider, status, created_at
+             FROM sessions WHERE project_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        )?;
+        stmt.query_row(params![project_id], |row| {
+            Ok(SessionRecord {
+                id: row.get(0)?,
+                project_id: row.get(1)?,
+                title: row.get(2)?,
+                provider: row.get(3)?,
+                status: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })
+        .optional()
+        .map_err(Into::into)
     }
 
     pub fn append_message(
@@ -492,6 +568,150 @@ impl LocalStore {
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
+
+    /// Persiste atomiquement l'intégralité d'une analyse (projet, session, messages,
+    /// artefacts versionnés, tâches Agile et journaux d'outils) dans une seule transaction SQLite.
+    ///
+    /// Si une étape échoue, toute la transaction est annulée afin d'éviter un projet partiel.
+    ///
+    /// # Errors
+    /// Retourne une erreur SQLite si la transaction ou l'une des insertions échoue.
+    pub fn save_full_analysis(
+        &mut self,
+        data: &FullAnalysisPersist<'_>,
+    ) -> CoreResult<(String, String)> {
+        let tx = self.conn.transaction()?;
+        let now = Utc::now().to_rfc3339();
+        let project_id = Uuid::new_v4().to_string();
+        let session_id = Uuid::new_v4().to_string();
+
+        tx.execute(
+            "INSERT INTO projects (id, name, summary, domain, budget_min_fcfa, budget_max_fcfa, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                project_id,
+                data.name,
+                data.summary,
+                data.domain,
+                data.budget_min_fcfa as i64,
+                data.budget_max_fcfa as i64,
+                now,
+                now
+            ],
+        )?;
+
+        tx.execute(
+            "INSERT INTO sessions (id, project_id, title, provider, status, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                session_id,
+                project_id,
+                format!("Analyse — {}", data.name),
+                data.provider,
+                "completed",
+                now
+            ],
+        )?;
+
+        tx.execute(
+            "INSERT INTO messages (id, session_id, role, agent_name, content, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                Uuid::new_v4().to_string(),
+                session_id,
+                "user",
+                "",
+                data.user_need,
+                now
+            ],
+        )?;
+
+        tx.execute(
+            "INSERT INTO messages (id, session_id, role, agent_name, content, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                Uuid::new_v4().to_string(),
+                session_id,
+                "assistant",
+                "Architecte GL",
+                data.summary,
+                now
+            ],
+        )?;
+
+        let artifact_items = [
+            ("model_json", data.model_json),
+            ("sql_ddl", &data.artifacts.sql_ddl),
+            ("sql_seed", &data.artifacts.sql_seed),
+            ("merise_mcd_svg", &data.artifacts.merise_mcd_svg),
+            ("mermaid_class", &data.artifacts.mermaid_class),
+            ("mermaid_er", &data.artifacts.mermaid_er),
+            ("mermaid_sequence", &data.artifacts.mermaid_sequence),
+            ("mermaid_activity", &data.artifacts.mermaid_activity),
+            ("plantuml", &data.artifacts.plantuml),
+            ("staruml_mdj", &data.artifacts.staruml_mdj),
+        ];
+        let sql_valid_int = if data.sql_valid { 1 } else { 0 };
+        for (kind, content) in artifact_items {
+            let next_version: u32 = tx.query_row(
+                "SELECT COALESCE(MAX(version), 0) + 1 FROM artifacts WHERE project_id = ?1 AND kind = ?2",
+                params![project_id, kind],
+                |row| row.get(0),
+            )?;
+            tx.execute(
+                "INSERT INTO artifacts (id, project_id, version, kind, content, sql_valid, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    Uuid::new_v4().to_string(),
+                    project_id,
+                    next_version,
+                    kind,
+                    content,
+                    sql_valid_int,
+                    now
+                ],
+            )?;
+        }
+
+        for sprint in data.sprints {
+            for task in &sprint.tasks {
+                tx.execute(
+                    "INSERT INTO sprints_tasks (id, project_id, sprint_num, title, user_story, priority, hours, role)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        Uuid::new_v4().to_string(),
+                        project_id,
+                        sprint.number,
+                        task.title,
+                        task.user_story,
+                        task.priority.as_str(),
+                        task.hours,
+                        task.role
+                    ],
+                )?;
+            }
+        }
+
+        for log in data.step_logs {
+            tx.execute(
+                "INSERT INTO tool_logs (id, session_id, agent, tool, status, duration_ms, detail, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    Uuid::new_v4().to_string(),
+                    session_id,
+                    log.agent,
+                    log.tool,
+                    log.status,
+                    log.duration_ms as i64,
+                    log.detail,
+                    now
+                ],
+            )?;
+        }
+
+        tx.commit()?;
+        Ok((project_id, session_id))
+    }
 }
 
 #[cfg(test)]
@@ -567,5 +787,112 @@ mod tests {
             )
             .expect("logs");
         assert_eq!(store.get_tool_logs(&session.id).expect("get logs").len(), 1);
+    }
+
+    #[test]
+    fn gets_project_and_latest_session_reliably() {
+        let store = LocalStore::open_in_memory().expect("in-memory store");
+        assert!(store.get_project("missing-id").expect("query").is_none());
+        assert!(store
+            .get_latest_session("missing-id")
+            .expect("query")
+            .is_none());
+
+        let project = store
+            .create_project(
+                "SunuBoutik",
+                "Gestion boutique",
+                "Commerce",
+                300_000,
+                500_000,
+            )
+            .expect("create project");
+        let fetched = store
+            .get_project(&project.id)
+            .expect("get project")
+            .expect("project exists");
+        assert_eq!(fetched.id, project.id);
+        assert_eq!(fetched.name, "SunuBoutik");
+
+        let s1 = store
+            .create_session(&project.id, "Session 1", "groq")
+            .expect("s1");
+        let s2 = store
+            .create_session(&project.id, "Session 2", "deepseek")
+            .expect("s2");
+        assert_ne!(s1.id, s2.id);
+
+        let latest = store
+            .get_latest_session(&project.id)
+            .expect("latest session")
+            .expect("session exists");
+        assert_eq!(latest.id, s2.id);
+        assert_eq!(latest.provider, "deepseek");
+    }
+
+    #[test]
+    fn saves_full_analysis_atomically_in_single_transaction() {
+        let mut store = LocalStore::open_in_memory().expect("in-memory store");
+        let artifacts = GeneratedArtifacts {
+            sql_ddl: "CREATE TABLE a (id INT PRIMARY KEY);".to_string(),
+            sql_seed: "INSERT INTO a VALUES (1);".to_string(),
+            merise_mcd_svg: "<svg/>".to_string(),
+            mermaid_class: "classDiagram".to_string(),
+            mermaid_er: "erDiagram".to_string(),
+            mermaid_sequence: "sequenceDiagram".to_string(),
+            mermaid_activity: "flowchart TD".to_string(),
+            plantuml: "@startuml\n@enduml".to_string(),
+            staruml_mdj: "{}".to_string(),
+        };
+        let sprints = vec![Sprint {
+            number: 1,
+            goal: "Socle".to_string(),
+            tasks: vec![SprintTask {
+                title: "Init".to_string(),
+                user_story: "En tant que dev".to_string(),
+                priority: Priority::P0,
+                hours: 4,
+                role: "Backend".to_string(),
+                acceptance_criteria: vec!["OK".to_string()],
+            }],
+        }];
+        let logs = vec![AgentStepLog {
+            agent: "Orchestrateur".to_string(),
+            tool: "scope_guard".to_string(),
+            status: "ok".to_string(),
+            duration_ms: 5,
+            detail: "OK".to_string(),
+        }];
+
+        let (project_id, session_id) = store
+            .save_full_analysis(&FullAnalysisPersist {
+                name: "AtomicSN",
+                summary: "Test transactionnel",
+                domain: "GL",
+                budget_min_fcfa: 100_000,
+                budget_max_fcfa: 200_000,
+                provider: "Mock",
+                user_need: "Besoin test",
+                model_json: "{}",
+                artifacts: &artifacts,
+                sql_valid: true,
+                sprints: &sprints,
+                step_logs: &logs,
+            })
+            .expect("atomic save must succeed");
+
+        assert!(store.get_project(&project_id).expect("project").is_some());
+        assert_eq!(
+            store
+                .get_latest_session(&project_id)
+                .expect("session")
+                .expect("exists")
+                .id,
+            session_id
+        );
+        assert_eq!(store.get_messages(&session_id).expect("msgs").len(), 2);
+        assert_eq!(store.get_artifacts(&project_id).expect("arts").len(), 10);
+        assert_eq!(store.list_tasks(&project_id).expect("tasks").len(), 1);
+        assert_eq!(store.get_tool_logs(&session_id).expect("logs").len(), 1);
     }
 }

@@ -6,6 +6,9 @@ pub enum CoreError {
     #[error("Entrée invalide : {0}")]
     InvalidInput(String),
 
+    #[error("Ressource introuvable : {0}")]
+    NotFound(String),
+
     #[error("Demande hors-sujet (Génie Logiciel uniquement) : {0}")]
     OutOfScope(String),
 

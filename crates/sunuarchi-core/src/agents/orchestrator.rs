@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -9,9 +10,12 @@ use crate::agents::ops_manager::{enrich_sprints_and_endpoints, estimate_project_
 use crate::diagrams::generate_all_artifacts;
 use crate::error::{CoreError, CoreResult};
 use crate::llm::{LlmBackend, LlmRequest, ProviderInfo, ProviderKind};
-use crate::model::{AgentStepLog, AnalysisBundle, ProjectModel};
+use crate::model::{AgentStepLog, AnalysisBundle, GeneratedArtifacts, ProjectModel};
 use crate::prompt_loader::{PromptLoader, DEFAULT_ARCHITECT_PROMPT, DEFAULT_ORCHESTRATOR_PROMPT};
-use crate::storage::{LocalStore, ProjectRecord};
+use crate::storage::{validate_sql_in_sandbox, FullAnalysisPersist, LocalStore, ProjectRecord};
+
+/// Taille maximale autorisée (en caractères) pour un besoin soumis à `run_analysis`.
+const MAX_NEED_CHARS: usize = 16_000;
 
 #[derive(Debug, Deserialize)]
 struct OrchestratorDecision {
@@ -77,6 +81,96 @@ impl SunuArchiEngine {
         guard.list_tasks(project_id)
     }
 
+    /// Reconstruit un [`AnalysisBundle`] complet depuis la base SQLite locale pour un projet donné.
+    ///
+    /// Charge le projet, sa session la plus récente, la dernière version de chaque artefact
+    /// (`model_json`, `sql_ddl`, `sql_seed`, `merise_mcd_svg`, `mermaid_*`, `plantuml`, `staruml_mdj`)
+    /// ainsi que les `tool_logs`, puis recalcule l'estimation FCFA déterministe et revalide
+    /// le DDL/Seed dans la sandbox SQLite `:memory:`.
+    ///
+    /// # Errors
+    /// Retourne [`CoreError::NotFound`] si le projet ou son `model_json` est introuvable,
+    /// ou une erreur SQLite/JSON si le rechargement échoue.
+    pub fn load_project_bundle(&self, project_id: &str) -> CoreResult<AnalysisBundle> {
+        let (project, session_id, provider_used, mut latest_artifacts, step_logs) = {
+            let guard = self
+                .store
+                .lock()
+                .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+
+            let project = guard
+                .get_project(project_id)?
+                .ok_or_else(|| CoreError::NotFound(format!("Projet introuvable: {project_id}")))?;
+
+            let (session_id, provider_used, step_logs) =
+                match guard.get_latest_session(project_id)? {
+                    Some(session) => {
+                        let logs = guard.get_tool_logs(&session.id)?;
+                        (session.id, session.provider, logs)
+                    }
+                    None => (String::new(), "local-sqlite".to_string(), Vec::new()),
+                };
+
+            let all_artifacts = guard.get_artifacts(project_id)?;
+            let mut latest: HashMap<String, (u32, String)> = HashMap::new();
+            for rec in all_artifacts {
+                let should_replace = latest
+                    .get(&rec.kind)
+                    .is_none_or(|(existing_ver, _)| rec.version > *existing_ver);
+                if should_replace {
+                    latest.insert(rec.kind, (rec.version, rec.content));
+                }
+            }
+
+            (project, session_id, provider_used, latest, step_logs)
+        };
+
+        let (_, model_json) = latest_artifacts.remove("model_json").ok_or_else(|| {
+            CoreError::NotFound(format!(
+                "Artefact model_json introuvable pour le projet: {project_id}"
+            ))
+        })?;
+
+        let model: ProjectModel = serde_json::from_str(&model_json)?;
+        let mut take_art = |kind: &str| -> String {
+            latest_artifacts
+                .remove(kind)
+                .map(|(_, content)| content)
+                .unwrap_or_default()
+        };
+
+        let artifacts = GeneratedArtifacts {
+            sql_ddl: take_art("sql_ddl"),
+            sql_seed: take_art("sql_seed"),
+            merise_mcd_svg: take_art("merise_mcd_svg"),
+            mermaid_class: take_art("mermaid_class"),
+            mermaid_er: take_art("mermaid_er"),
+            mermaid_sequence: take_art("mermaid_sequence"),
+            mermaid_activity: take_art("mermaid_activity"),
+            plantuml: take_art("plantuml"),
+            staruml_mdj: take_art("staruml_mdj"),
+        };
+
+        let estimate = estimate_project_fcfa(&model);
+        let seed_opt = if artifacts.sql_seed.trim().is_empty() {
+            None
+        } else {
+            Some(artifacts.sql_seed.as_str())
+        };
+        let sql_report = validate_sql_in_sandbox(&artifacts.sql_ddl, seed_opt, 1);
+
+        Ok(AnalysisBundle {
+            project_id: project.id,
+            session_id,
+            provider_used,
+            model,
+            artifacts,
+            sql_report,
+            estimate,
+            step_logs,
+        })
+    }
+
     /// Exécute la chaîne complète des 4 agents sur un besoin exprimé librement.
     pub async fn run_analysis(
         &self,
@@ -88,6 +182,11 @@ impl SunuArchiEngine {
             return Err(CoreError::InvalidInput(
                 "Décrivez votre besoin logiciel en au moins une phrase claire.".to_string(),
             ));
+        }
+        if trimmed_need.chars().count() > MAX_NEED_CHARS {
+            return Err(CoreError::InvalidInput(format!(
+                "Le besoin dépasse la taille maximale autorisée ({MAX_NEED_CHARS} caractères)."
+            )));
         }
 
         let mut step_logs: Vec<AgentStepLog> = Vec::new();
@@ -188,36 +287,27 @@ impl SunuArchiEngine {
         artifacts.sql_ddl = final_ddl;
         step_logs.extend(db_logs);
 
-        // === ÉTAPE 6 : Sauvegarde locale persistante SQLite ===
+        // === ÉTAPE 6 : Sauvegarde locale persistante SQLite (transaction atomique) ===
         let model_json = serde_json::to_string_pretty(&model)?;
         let (project_id, session_id) = {
-            let guard = self
+            let mut guard = self
                 .store
                 .lock()
                 .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
-            let project = guard.create_project(
-                &model.name,
-                &model.summary,
-                &model.domain,
-                estimate.min_fcfa,
-                estimate.max_fcfa,
-            )?;
-            let session = guard.create_session(
-                &project.id,
-                &format!("Analyse — {}", model.name),
-                &arch_provider,
-            )?;
-            guard.append_message(&session.id, "user", "", trimmed_need)?;
-            guard.append_message(&session.id, "assistant", "Architecte GL", &model.summary)?;
-            guard.save_generated_artifacts(
-                &project.id,
-                &model_json,
-                &artifacts,
-                sql_report.valid,
-            )?;
-            guard.save_sprints(&project.id, &model.sprints)?;
-            guard.append_tool_logs(&session.id, &step_logs)?;
-            (project.id, session.id)
+            guard.save_full_analysis(&FullAnalysisPersist {
+                name: &model.name,
+                summary: &model.summary,
+                domain: &model.domain,
+                budget_min_fcfa: estimate.min_fcfa,
+                budget_max_fcfa: estimate.max_fcfa,
+                provider: &arch_provider,
+                user_need: trimmed_need,
+                model_json: &model_json,
+                artifacts: &artifacts,
+                sql_valid: sql_report.valid,
+                sprints: &model.sprints,
+                step_logs: &step_logs,
+            })?
         };
 
         Ok(AnalysisBundle {
@@ -454,5 +544,91 @@ mod tests {
         assert_eq!(report.attempts, 2);
         assert!(fixed_ddl.contains("CREATE TABLE client"));
         assert!(logs.iter().any(|l| l.tool == "sql_autofix"));
+    }
+
+    #[tokio::test]
+    async fn load_project_bundle_roundtrips_saved_analysis_and_rejects_unknown_id() {
+        let mock = MockLlm::with_replies(vec![
+            r#"{"in_scope": true, "reason": "", "refined_brief": "Application de gestion d'école privée à Dakar", "clarification_questions": []}"#,
+            r#"{
+                "name": "SunuEcoleSN",
+                "summary": "Suivi des élèves, inscriptions et paiements Wave",
+                "domain": "Éducation",
+                "local_payments": ["Wave", "Orange Money"],
+                "actors": [{"name": "Directeur", "role": "Gère les inscriptions"}],
+                "use_cases": [{"id": "UC1", "actor": "Directeur", "title": "Inscrire un élève"}],
+                "entities": [
+                    {
+                        "name": "Eleve",
+                        "attributes": [
+                            {"name": "id_eleve", "data_type": "INT", "primary_key": true},
+                            {"name": "nom", "data_type": "VARCHAR(120)"}
+                        ]
+                    },
+                    {
+                        "name": "Inscription",
+                        "attributes": [
+                            {"name": "id_inscription", "data_type": "INT", "primary_key": true},
+                            {"name": "montant_fcfa", "data_type": "INT"}
+                        ]
+                    }
+                ],
+                "associations": [
+                    {
+                        "name": "Effectuer",
+                        "from_entity": "Eleve",
+                        "from_card": "1,n",
+                        "to_entity": "Inscription",
+                        "to_card": "1,1",
+                        "attributes": []
+                    }
+                ]
+            }"#,
+        ]);
+
+        let engine = SunuArchiEngine::new(
+            mock,
+            PromptLoader::new("."),
+            LocalStore::open_in_memory().expect("db"),
+        );
+
+        let err = engine
+            .load_project_bundle("projet-inexistant")
+            .expect_err("unknown project id must fail");
+        match err {
+            CoreError::NotFound(msg) => assert!(msg.contains("Projet introuvable")),
+            other => panic!("expected NotFound, got {other:?}"),
+        }
+
+        let oversized_err = engine
+            .run_analysis(&"a".repeat(MAX_NEED_CHARS + 1), None)
+            .await
+            .expect_err("oversized need must be rejected");
+        assert!(matches!(oversized_err, CoreError::InvalidInput(_)));
+
+        let created = engine
+            .run_analysis(
+                "Je veux une application de gestion d'école privée à Dakar",
+                None,
+            )
+            .await
+            .expect("analysis must succeed");
+
+        let reloaded = engine
+            .load_project_bundle(&created.project_id)
+            .expect("reload bundle must succeed");
+
+        assert_eq!(reloaded.project_id, created.project_id);
+        assert_eq!(reloaded.session_id, created.session_id);
+        assert_eq!(reloaded.provider_used, created.provider_used);
+        assert_eq!(reloaded.model, created.model);
+        assert_eq!(reloaded.artifacts, created.artifacts);
+        assert_eq!(reloaded.estimate, created.estimate);
+        assert_eq!(reloaded.step_logs, created.step_logs);
+        assert!(reloaded.sql_report.valid);
+        assert_eq!(
+            reloaded.sql_report.tables_created,
+            created.sql_report.tables_created
+        );
     }
 }

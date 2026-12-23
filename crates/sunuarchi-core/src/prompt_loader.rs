@@ -73,7 +73,7 @@ Tu es l'Agent Architecte Génie Logiciel de SunuArchi (normes Merise ISI & UML).
 - sequence_flows: [{from, to, message}]
 - api_endpoints: [{method, path, summary}]
 - sprints: [{number, goal, tasks: [{title, user_story, priority, hours, role, acceptance_criteria}]}]
-  ATTENTION : priority doit être \"P0\", \"P1\" ou \"P2\".
+  ATTENTION : priority doit être \"P0\", \"P1\" ou \"P2\", et acceptance_criteria doit TOUJOURS être un tableau JSON de chaînes (ex. [\"Critère 1\", \"Critère 2\"]), jamais une chaîne isolée.
 - clarification_questions: [string]
 Chaque entité doit posséder exactement un attribut primary_key: true de type INT ou INTEGER.
 Ne renvoie AUCUN markdown, uniquement le JSON brut.";

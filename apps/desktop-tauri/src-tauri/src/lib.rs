@@ -6,7 +6,7 @@
 //! - [`state::DesktopState`] : contient [`sunuarchi_core::SunuArchiEngine`], la base SQLite
 //!   embarquée et le dossier local d'export.
 //! - [`commands`] : commandes IPC modulaires (analyse multi-agents, projets/historique,
-//!   synchronisation Trello/GitHub/Slack/Gmail, export disque, vocal Whisper).
+//!   synchronisation Trello/ClickUp/GitHub/Slack/Gmail, export disque, vocal Whisper).
 
 pub mod commands;
 pub mod state;
@@ -18,7 +18,7 @@ use state::DesktopState;
 ///
 /// # Panics
 /// Termine le processus avec un message explicite si le moteur SQLite local ou
-/// l'runtime Tauri ne peuvent pas démarrer.
+/// le runtime Tauri ne peuvent pas démarrer.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let desktop_state =
@@ -32,6 +32,8 @@ pub fn run() {
             commands::projects::list_projects,
             commands::projects::get_project_artifacts,
             commands::projects::list_project_tasks,
+            commands::projects::load_project_bundle,
+            commands::sync::get_connectors_status,
             commands::sync::sync_connectors,
             commands::sync::export_artifacts_to_disk,
             commands::voice::transcribe_voice,

@@ -1,6 +1,6 @@
 //! Commandes IPC de consultation des projets SQLite, artefacts versionnés et fournisseurs LLM.
 
-use sunuarchi_core::{ArtifactRecord, ProjectRecord, ProviderInfo, TaskRecord};
+use sunuarchi_core::{AnalysisBundle, ArtifactRecord, ProjectRecord, ProviderInfo, TaskRecord};
 use tauri::State;
 
 use crate::state::DesktopState;
@@ -47,5 +47,21 @@ pub fn list_project_tasks(
     state
         .engine
         .list_project_tasks(&project_id)
+        .map_err(|err| err.to_string())
+}
+
+/// Recharge un [`AnalysisBundle`] complet (modèle, diagrammes, validation SQLite,
+/// estimation FCFA et journaux d'agents) depuis la base locale `sunuarchi.db`.
+///
+/// # Errors
+/// Retourne une erreur si le projet est introuvable ou si la lecture SQLite échoue.
+#[tauri::command]
+pub fn load_project_bundle(
+    state: State<'_, DesktopState>,
+    project_id: String,
+) -> Result<AnalysisBundle, String> {
+    state
+        .engine
+        .load_project_bundle(&project_id)
         .map_err(|err| err.to_string())
 }

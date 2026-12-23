@@ -7,7 +7,9 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 use tokio::io::{self, AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-use sunuarchi_core::{LocalStore, MultiLlmRouter, PromptLoader, SunuArchiEngine};
+use sunuarchi_core::{
+    connectors_status, LocalStore, MultiLlmRouter, PromptLoader, SunuArchiEngine,
+};
 
 #[tokio::main]
 async fn main() {
@@ -93,6 +95,11 @@ async fn handle_rpc(engine: &SunuArchiEngine, req: &Value) -> Option<Value> {
                         "name": "sunuarchi_list_providers",
                         "description": "Affiche l'état du routeur Multi-LLMs (Groq, DeepSeek, Gemini, Claude, OpenAI, Ollama hors-ligne).",
                         "inputSchema": { "type": "object", "properties": {} }
+                    },
+                    {
+                        "name": "sunuarchi_connectors_status",
+                        "description": "Affiche l'état de configuration des connecteurs externes (Trello, ClickUp, GitHub Issues, Slack, Gmail) sans exposer aucun secret.",
+                        "inputSchema": { "type": "object", "properties": {} }
                     }
                 ]
             }
@@ -149,9 +156,135 @@ async fn dispatch_tool(engine: &SunuArchiEngine, name: &str, args: &Value) -> Va
                 serde_json::to_string_pretty(&engine.available_providers()).unwrap_or_default();
             json!({ "content": [{ "type": "text", "text": text }] })
         }
+        "sunuarchi_connectors_status" => {
+            let text = serde_json::to_string_pretty(&connectors_status()).unwrap_or_default();
+            json!({ "content": [{ "type": "text", "text": text }] })
+        }
         _ => json!({
             "isError": true,
             "content": [{ "type": "text", "text": format!("Outil inconnu : {name}") }]
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_engine() -> SunuArchiEngine {
+        let store = LocalStore::open_in_memory().expect("in-memory sqlite");
+        let router = Arc::new(MultiLlmRouter::from_env());
+        SunuArchiEngine::new(router, PromptLoader::new("."), store)
+    }
+
+    #[tokio::test]
+    async fn handle_rpc_initialize_returns_server_info() {
+        let engine = test_engine();
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {}
+        });
+        let resp = handle_rpc(&engine, &req).await.expect("response");
+        assert_eq!(resp["id"], 1);
+        assert_eq!(resp["result"]["protocolVersion"], "2024-11-05");
+        assert_eq!(resp["result"]["serverInfo"]["name"], "sunuarchi-mcp");
+    }
+
+    #[tokio::test]
+    async fn handle_rpc_tools_list_exposes_four_tools() {
+        let engine = test_engine();
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/list"
+        });
+        let resp = handle_rpc(&engine, &req).await.expect("response");
+        let tools = resp["result"]["tools"].as_array().expect("tools array");
+        assert_eq!(tools.len(), 4);
+        let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
+        assert!(names.contains(&"sunuarchi_analyze"));
+        assert!(names.contains(&"sunuarchi_list_projects"));
+        assert!(names.contains(&"sunuarchi_list_providers"));
+        assert!(names.contains(&"sunuarchi_connectors_status"));
+    }
+
+    #[tokio::test]
+    async fn handle_rpc_tools_call_lists_providers_connectors_and_projects() {
+        let engine = test_engine();
+
+        // 1. sunuarchi_list_providers
+        let providers_resp = handle_rpc(
+            &engine,
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": { "name": "sunuarchi_list_providers", "arguments": {} }
+            }),
+        )
+        .await
+        .expect("providers response");
+        assert!(providers_resp["result"].get("isError").is_none());
+        let providers_text = providers_resp["result"]["content"][0]["text"]
+            .as_str()
+            .expect("providers text");
+        let providers_json: Value = serde_json::from_str(providers_text).expect("valid json");
+        assert!(providers_json.is_array());
+        assert!(!providers_json.as_array().expect("array").is_empty());
+
+        // 2. sunuarchi_connectors_status
+        let connectors_resp = handle_rpc(
+            &engine,
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": { "name": "sunuarchi_connectors_status", "arguments": {} }
+            }),
+        )
+        .await
+        .expect("connectors response");
+        assert!(connectors_resp["result"].get("isError").is_none());
+        let connectors_text = connectors_resp["result"]["content"][0]["text"]
+            .as_str()
+            .expect("connectors text");
+        let connectors_json: Value = serde_json::from_str(connectors_text).expect("valid json");
+        let connectors_arr = connectors_json.as_array().expect("connectors array");
+        assert_eq!(connectors_arr.len(), 5);
+        assert!(connectors_arr.iter().any(|c| c["target"] == "click_up"));
+
+        // 3. sunuarchi_list_projects
+        let projects_resp = handle_rpc(
+            &engine,
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": { "name": "sunuarchi_list_projects", "arguments": {} }
+            }),
+        )
+        .await
+        .expect("projects response");
+        assert!(projects_resp["result"].get("isError").is_none());
+        let projects_text = projects_resp["result"]["content"][0]["text"]
+            .as_str()
+            .expect("projects text");
+        let projects_json: Value = serde_json::from_str(projects_text).expect("valid json");
+        assert_eq!(projects_json.as_array().expect("projects array").len(), 0);
+    }
+
+    #[tokio::test]
+    async fn handle_rpc_unknown_method_returns_method_not_found_error() {
+        let engine = test_engine();
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 99,
+            "method": "sunuarchi/unknown"
+        });
+        let resp = handle_rpc(&engine, &req).await.expect("error response");
+        assert_eq!(resp["id"], 99);
+        assert_eq!(resp["error"]["code"], -32601);
     }
 }
