@@ -8,14 +8,17 @@ import {
 } from "lucide-react";
 
 import {
+  fetchConnectorsStatus,
   fetchProjectArtifacts,
   fetchProjects,
   fetchProviders,
+  loadProjectBundle,
   runAgentAnalysis,
 } from "./shared/api/bridge";
 import type {
   AnalysisBundle,
   ArtifactRecord,
+  ConnectorStatus,
   ProjectRecord,
   ProviderInfo,
   ProviderKind,
@@ -31,6 +34,9 @@ type WorkbenchTab = "diagrams" | "sprints" | "sync";
 
 export function App() {
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [connectorsStatus, setConnectorsStatus] = useState<ConnectorStatus[]>(
+    []
+  );
   const [selectedProvider, setSelectedProvider] = useState<ProviderKind | null>(
     null
   );
@@ -52,12 +58,14 @@ export function App() {
 
   async function refreshMeta(): Promise<void> {
     try {
-      const [provList, projList] = await Promise.all([
+      const [provList, projList, connList] = await Promise.all([
         fetchProviders(),
         fetchProjects(),
+        fetchConnectorsStatus(),
       ]);
       setProviders(provList);
       setProjects(projList);
+      setConnectorsStatus(connList);
     } catch {
       // Fallback silencieux si lancé hors Tauri et serveur Axum arrêté
     }
@@ -88,10 +96,17 @@ export function App() {
     setActiveProjectId(project.id);
     setError(null);
     try {
-      const items = await fetchProjectArtifacts(project.id);
-      setArchivedArtifacts(items);
-    } catch {
+      const reloaded = await loadProjectBundle(project.id);
+      setBundle(reloaded);
       setArchivedArtifacts([]);
+      setActiveTab("diagrams");
+    } catch {
+      try {
+        const items = await fetchProjectArtifacts(project.id);
+        setArchivedArtifacts(items);
+      } catch {
+        setArchivedArtifacts([]);
+      }
     }
   }
 
@@ -179,7 +194,12 @@ export function App() {
                 {activeTab === "sprints" && (
                   <SprintsEstimateView bundle={bundle} />
                 )}
-                {activeTab === "sync" && <SyncPanel bundle={bundle} />}
+                {activeTab === "sync" && (
+                  <SyncPanel
+                    bundle={bundle}
+                    connectorsStatus={connectorsStatus}
+                  />
+                )}
               </>
             ) : archivedArtifacts.length > 0 ? (
               <div className="space-y-3">

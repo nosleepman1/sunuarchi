@@ -25,12 +25,12 @@ Contrairement à un simple chatbot, SunuArchi **modélise, vérifie techniquemen
 | **1. Agent Orchestrateur** | Comprend le besoin (texte ou vocal), filtre le hors-sujet, détecte les ambiguïtés métier et coordonne le flux. | Besoin clarifié, questions ciblées et plan d'exécution. |
 | **2. Agent Architecte GL** | Identifie acteurs, cas d'utilisation, entités, attributs, clés et relations (cardinalités Merise + UML). | **Modèle JSON unique** (`contracts/project_model.schema.json`), source de vérité de tous les diagrammes. |
 | **3. Agent Ingénieur BDD** | Génère le script SQL, **l'exécute réellement dans une sandbox SQLite (`:memory:`)** et s'auto-corrige en cas d'erreur. | Schéma SQL validé (`0 erreur`) + données de test fictives + routes API. |
-| **4. Agent Gestion & Ops** | Découpe le projet en sprints/user stories, calcule un chiffrage déterministe en FCFA et prépare la synchro externe. | Backlog structuré, cartes **Trello**, tickets **GitHub Issues**, alertes **Slack** et e-mails **Gmail** (après validation humaine). |
+| **4. Agent Gestion & Ops** | Découpe le projet en sprints/user stories, calcule un chiffrage déterministe en FCFA et prépare la synchro externe. | Backlog structuré, cartes **Trello**, tâches **ClickUp**, tickets **GitHub Issues**, alertes **Slack** et e-mails **Gmail** (après validation humaine). |
 
 ### Fonctionnalités clés
 - **Multi-surfaces, 1 seul cœur :** App Desktop native **Rust + Tauri v2**, **Plugin MCP** pour les IDE IA (Antigravity, Cursor, Claude), et **Extension VS Code**.
 - **Large gamme de diagrammes (0 erreur de syntaxe) :** générés de façon déterministe depuis le modèle JSON unique — **Merise** (MCD avec ovales/cardinalités `0,n`/`1,1` en SVG, MLD, MPD SQL) et **UML** (Classes, Cas d'utilisation, Séquence, Activité, Composants) avec exports **Mermaid (`.mmd`)**, **PlantUML (`.puml`)**, **StarUML (`.mdj`)** et **SVG**.
-- **Connecteurs métiers sécurisés :** **Trello**, **GitHub Issues**, **Slack** et **Gmail**, tous protégés par confirmation humaine (*Human-in-the-Loop*) et dotés d'un **mode Dry-Run hors-ligne** (export local garanti si coupure réseau).
+- **5 connecteurs métiers sécurisés :** **Trello**, **ClickUp**, **GitHub Issues**, **Slack** et **Gmail**, tous protégés par confirmation humaine (*Human-in-the-Loop*) et dotés d'un **mode Dry-Run hors-ligne** (export local garanti si coupure réseau).
 - **Base locale persistante (SQLite) :** sauvegarde tous les projets, sessions, historiques, versions de diagrammes, tâches synchronisées et journaux d'outils dans `sunuarchi.db`.
 - **Connecteur Multi-LLMs universel :** compatible **Groq** (LLM + vocal Whisper), **DeepSeek**, **Gemini**, **Claude**, **OpenAI** et **Ollama local** (secours 100 % hors-ligne avec bascule automatique sur quota/panne réseau).
 
@@ -57,7 +57,7 @@ flowchart TB
     subgraph SERVICES["3. Services, Moteurs &amp; Connecteurs"]
         LLM["Routeur Multi-LLMs<br/>Groq · DeepSeek · Gemini<br/>Claude · OpenAI · Ollama Offline"]
         DIAG["Moteur Diagrammes<br/>Merise SVG · UML Mermaid<br/>PlantUML .puml · StarUML .mdj"]
-        CONN["Connecteurs Externes<br/>Trello · GitHub Issues<br/>Slack · Gmail (Human-in-the-Loop)"]
+        CONN["Connecteurs Externes<br/>Trello · ClickUp · GitHub Issues<br/>Slack · Gmail (Human-in-the-Loop)"]
     end
 
     subgraph DATA["4. Persistance &amp; Connaissances Locales"]
@@ -84,7 +84,7 @@ flowchart TB
 | **Plugin IDE** | **Rust MCP** (`crates/sunuarchi-mcp`) | Serveur Model Context Protocol branchable dans Antigravity, Cursor et Claude Desktop. |
 | **Extension VS Code** | **TypeScript** (`apps/vscode-extension`) | Palette de commandes et injection directe des fichiers générés dans le workspace. |
 | **Persistance & Sandbox** | **SQLite** (`rusqlite` bundled) | `sunuarchi.db` pour les sessions/travaux + base `:memory:` isolée pour tester le SQL généré. |
-| **Connecteurs & LLMs** | **Rust** (`reqwest`, `lettre`) | Routeur Multi-LLMs + APIs REST Trello, GitHub Issues, Slack + SMTP SSL Gmail. |
+| **Connecteurs & LLMs** | **Rust** (`reqwest`, `lettre`) | Routeur Multi-LLMs + APIs REST Trello, ClickUp, GitHub Issues, Slack + SMTP SSL Gmail. |
 | **Connaissances & Prompts** | **Markdown** (`prompts/`, `knowledge/`) | Instructions système des agents et règles métier Merise/UML/Sénégal chargées au démarrage. |
 
 ---
@@ -110,7 +110,7 @@ sunuarchi/
 │   │       ├── llm/                     # Routeur DeepSeek, Gemini, Claude, Groq, Ollama
 │   │       ├── agents/                  # Orchestrateur, Architecte, Ingénieur BDD, Ops
 │   │       ├── diagrams/                # merise_svg, mermaid, plantuml (.puml), staruml (.mdj)
-│   │       ├── connectors/              # trello, github_issues, slack, gmail (+ Dry-Run)
+│   │       ├── connectors/              # trello, clickup, github_issues, slack, gmail (+ Dry-Run)
 │   │       └── storage/                 # repository SQLite + sandbox SQLite :memory:
 │   │
 │   ├── sunuarchi-mcp/                   # Binaire Serveur MCP (Antigravity / Cursor / IDE)
@@ -146,20 +146,48 @@ sunuarchi/
 
 ---
 
-## 5. Configuration & Sécurité
+## 5. Installation, Lancement & Vérification
 
-1. Copier le modèle de variables d'environnement :
-   ```bash
-   cp .env.exemple .env
-   ```
-2. Renseigner au moins une clé LLM (ou installer **Ollama** pour un usage 100 % hors-ligne).
-3. Renseigner les clés des connecteurs souhaités (**Trello, GitHub, Slack, Gmail**). Tous les connecteurs sont optionnels : si une clé est absente ou si internet est coupé, l'agent bascule automatiquement en **mode Dry-Run** avec export local.
+### 1. Configuration des clés (`.env`)
+```bash
+cp .env.exemple .env
+```
+Renseignez au moins une clé LLM (**DeepSeek, Groq, Gemini, Claude ou OpenAI**) — ou installez **Ollama** (`ollama pull qwen2.5:3b`) pour un usage 100 % hors-ligne.
+Pour obtenir les clés gratuites de **Trello, ClickUp, GitHub Issues, Slack et Gmail**, suivez [docs/guide_connecteurs.md](docs/guide_connecteurs.md).
+
+### 2. Lancer les différents composants
+- **Application Desktop native (Tauri v2) :**
+  ```bash
+  cd apps/desktop-tauri && npm install && npm run tauri dev
+  ```
+- **API locale Axum (`http://127.0.0.1:8000`) :**
+  ```bash
+  cargo run -p sunuarchi-server
+  ```
+- **Serveur MCP (Antigravity / Cursor / Claude Desktop) :**
+  ```bash
+  cargo build -p sunuarchi-mcp
+  # Voir le fichier exemple : docs/mcp_config.example.json
+  ```
+- **Extension VS Code :**
+  ```bash
+  cd apps/vscode-extension && npm install && npm run compile
+  # Ouvrir apps/vscode-extension dans VS Code puis appuyer sur F5
+  ```
+
+### 3. Tests, Audit & Documentation Rustdoc
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo doc --workspace --no-deps --open
+```
 
 ### Règles de sécurité appliquées
-- **Aucune clé API dans le code ni dans l'historique Git** (`.env` ignoré par `.gitignore`).
+- **Aucune clé API dans le code ni dans l'historique Git** (`.env` ignoré par `.gitignore`, zéro secret renvoyé par `/connectors/status` ou dans les erreurs HTTP).
 - **Aucune donnée personnelle réelle** : les tests SQL génèrent exclusivement des données fictives.
-- **Validation humaine (*Human-in-the-Loop*)** obligatoire avant toute écriture sur Trello, GitHub, Slack ou Gmail.
-- **Sandbox isolée** : les scripts SQL générés s'exécutent dans une base SQLite `:memory:` séparée de `sunuarchi.db`.
+- **Validation humaine (*Human-in-the-Loop*)** obligatoire (`confirmed: true`) avant toute écriture sur Trello, ClickUp, GitHub, Slack ou Gmail.
+- **Sandbox SQLite durcie** : exécution en `:memory:` avec `PRAGMA foreign_keys = ON` et `SQLITE_LIMIT_ATTACHED = 0` (`ATTACH DATABASE` bloqué).
+- **CORS strict** limité aux origines locales (`localhost:1420`, `tauri://localhost`).
 
 ---
 

@@ -183,12 +183,22 @@ export type AnalysisBundle = z.infer<typeof AnalysisBundleSchema>;
 
 export const SyncTargetSchema = z.enum([
   "trello",
+  "click_up",
   "git_hub_issues",
   "slack",
   "gmail",
 ]);
 
 export type SyncTarget = z.infer<typeof SyncTargetSchema>;
+
+export const ConnectorStatusSchema = z.object({
+  target: SyncTargetSchema,
+  label: z.string(),
+  configured: z.boolean(),
+  required_env: z.array(z.string()),
+});
+
+export type ConnectorStatus = z.infer<typeof ConnectorStatusSchema>;
 
 export const SyncOutcomeSchema = z.object({
   target: SyncTargetSchema,

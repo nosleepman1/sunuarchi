@@ -15,6 +15,7 @@ import {
 } from "../../../shared/api/bridge";
 import type {
   AnalysisBundle,
+  ConnectorStatus,
   ExportSummary,
   SyncOutcome,
   SyncTarget,
@@ -29,6 +30,11 @@ const TARGET_OPTIONS: readonly {
     id: "trello",
     label: "Trello",
     desc: "Crée le Board, les colonnes par Sprint et les Cartes",
+  },
+  {
+    id: "click_up",
+    label: "ClickUp",
+    desc: "Crée les tâches ClickUp avec priorités, tags de sprint et estimations",
   },
   {
     id: "git_hub_issues",
@@ -49,11 +55,13 @@ const TARGET_OPTIONS: readonly {
 
 interface SyncPanelProps {
   bundle: AnalysisBundle;
+  connectorsStatus: ConnectorStatus[];
 }
 
-export function SyncPanel({ bundle }: SyncPanelProps) {
+export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
   const [selected, setSelected] = useState<SyncTarget[]>([
     "trello",
+    "click_up",
     "git_hub_issues",
     "slack",
     "gmail",
@@ -127,6 +135,8 @@ export function SyncPanel({ bundle }: SyncPanelProps) {
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           {TARGET_OPTIONS.map((opt) => {
             const checked = selected.includes(opt.id);
+            const status = connectorsStatus.find((c) => c.target === opt.id);
+            const isLive = status?.configured ?? false;
             return (
               <label
                 key={opt.id}
@@ -142,11 +152,24 @@ export function SyncPanel({ bundle }: SyncPanelProps) {
                   onChange={() => toggleTarget(opt.id)}
                   className="mt-0.5 accent-[#111827]"
                 />
-                <div>
-                  <div className="text-xs font-semibold text-[#111827]">
-                    {opt.label}
+                <div className="flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#111827]">
+                      {opt.label}
+                    </span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                        isLive
+                          ? "border border-[#BBF7D0] bg-[#ECFDF3] text-[#166534]"
+                          : "border border-[#E4E0D6] bg-[#F7F5F0] text-[#6B7280]"
+                      }`}
+                    >
+                      {isLive ? "Live" : "Dry-Run"}
+                    </span>
                   </div>
-                  <div className="text-[11px] text-[#4B5563]">{opt.desc}</div>
+                  <div className="mt-0.5 text-[11px] text-[#4B5563]">
+                    {opt.desc}
+                  </div>
                 </div>
               </label>
             );

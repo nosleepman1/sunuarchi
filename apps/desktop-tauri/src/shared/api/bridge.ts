@@ -4,12 +4,14 @@ import { z } from "zod";
 import {
   AnalysisBundleSchema,
   ArtifactRecordSchema,
+  ConnectorStatusSchema,
   ExportSummarySchema,
   ProjectRecordSchema,
   ProviderInfoSchema,
   SyncOutcomeSchema,
   type AnalysisBundle,
   type ArtifactRecord,
+  type ConnectorStatus,
   type ExportSummary,
   type ProjectRecord,
   type ProviderInfo,
@@ -67,6 +69,33 @@ export async function fetchProjects(): Promise<ProjectRecord[]> {
     z.object({ projects: z.array(ProjectRecordSchema) })
   );
   return res.projects;
+}
+
+export async function fetchConnectorsStatus(): Promise<ConnectorStatus[]> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("get_connectors_status");
+    return z.array(ConnectorStatusSchema).parse(raw);
+  }
+  const res = await httpJson(
+    "/connectors/status",
+    { method: "GET" },
+    z.object({ connectors: z.array(ConnectorStatusSchema) })
+  );
+  return res.connectors;
+}
+
+export async function loadProjectBundle(
+  projectId: string
+): Promise<AnalysisBundle> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("load_project_bundle", { projectId });
+    return AnalysisBundleSchema.parse(raw);
+  }
+  return httpJson(
+    `/projects/${encodeURIComponent(projectId)}/bundle`,
+    { method: "GET" },
+    AnalysisBundleSchema
+  );
 }
 
 export async function fetchProjectArtifacts(
@@ -142,12 +171,20 @@ export async function transcribeVoiceBase64(
   audioBase64: string,
   filename: string
 ): Promise<string> {
-  if (!isTauriRuntime()) {
-    throw new Error("La transcription vocale directe nécessite l'application Desktop Tauri.");
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("transcribe_voice", {
+      audioBase64,
+      filename,
+    });
+    return z.string().parse(raw);
   }
-  const raw: unknown = await invoke("transcribe_voice", {
-    audioBase64,
-    filename,
-  });
-  return z.string().parse(raw);
+  const res = await httpJson(
+    "/transcribe",
+    {
+      method: "POST",
+      body: JSON.stringify({ audio_base64: audioBase64, filename }),
+    },
+    z.object({ text: z.string() })
+  );
+  return res.text;
 }
