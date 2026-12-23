@@ -1,3 +1,6 @@
+//! Connecteur **GitHub Issues & Milestones** avec validation stricte de `GITHUB_REPO`
+//! et bascule automatique en mode *Dry-Run*.
+
 use std::path::Path;
 use std::time::Duration;
 
@@ -9,11 +12,25 @@ use crate::llm::providers::non_empty_env;
 use crate::model::{sanitize_ident, AnalysisBundle};
 
 /// Crée des **Milestones (= Sprints)** et **Issues (= Tâches)** dans un dépôt GitHub.
-/// Bascule automatiquement en export local JSON si `GITHUB_TOKEN`/`GITHUB_REPO` manquent ou hors-ligne.
-pub async fn sync_github_issues(bundle: &AnalysisBundle, export_dir: &Path) -> SyncOutcome {
+/// Bascule automatiquement en export local JSON si `GITHUB_TOKEN`/`GITHUB_REPO` manquent,
+/// si `GITHUB_REPO` est invalide ou hors-ligne.
+pub(crate) async fn sync_github_issues(bundle: &AnalysisBundle, export_dir: &Path) -> SyncOutcome {
+    let token = non_empty_env("GITHUB_TOKEN");
+    let repo = non_empty_env("GITHUB_REPO");
+    sync_github_issues_with_credentials(bundle, export_dir, token.as_deref(), repo.as_deref()).await
+}
+
+pub(crate) async fn sync_github_issues_with_credentials(
+    bundle: &AnalysisBundle,
+    export_dir: &Path,
+    token: Option<&str>,
+    repo: Option<&str>,
+) -> SyncOutcome {
     let payload = build_github_export_json(bundle);
-    let (Some(token), Some(repo)) = (non_empty_env("GITHUB_TOKEN"), non_empty_env("GITHUB_REPO"))
-    else {
+    let (Some(token), Some(repo)) = (
+        token.map(str::trim).filter(|s| !s.is_empty()),
+        repo.map(str::trim).filter(|s| !s.is_empty()),
+    ) else {
         return dry_run(
             export_dir,
             &bundle.model.name,
@@ -22,7 +39,16 @@ pub async fn sync_github_issues(bundle: &AnalysisBundle, export_dir: &Path) -> S
         );
     };
 
-    match push_live(&token, &repo, bundle).await {
+    if !is_valid_github_repo(repo) {
+        return dry_run(
+            export_dir,
+            &bundle.model.name,
+            &payload,
+            "GITHUB_REPO invalide (format attendu : owner/repo) : export local généré",
+        );
+    }
+
+    match push_live(token, repo, bundle).await {
         Ok((issues_url, count)) => SyncOutcome {
             target: SyncTarget::GitHubIssues,
             mode: "live".to_string(),
@@ -39,13 +65,36 @@ pub async fn sync_github_issues(bundle: &AnalysisBundle, export_dir: &Path) -> S
     }
 }
 
+/// Vérifie qu'un identifiant de dépôt GitHub respecte strictement `owner/repo`
+/// (2 segments non vides <= 100 caractères, `[A-Za-z0-9_.-]`, différents de `.` et `..`).
+pub fn is_valid_github_repo(repo: &str) -> bool {
+    let trimmed = repo.trim();
+    let mut parts = trimmed.split('/');
+    let (Some(owner), Some(name), None) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    let valid_segment = |seg: &str| {
+        !seg.is_empty()
+            && seg.len() <= 100
+            && seg != "."
+            && seg != ".."
+            && seg
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    };
+    valid_segment(owner) && valid_segment(name)
+}
+
 async fn push_live(
     token: &str,
     repo: &str,
     bundle: &AnalysisBundle,
 ) -> Result<(String, usize), String> {
+    if !is_valid_github_repo(repo) {
+        return Err("GITHUB_REPO invalide".to_string());
+    }
     let client = Client::new();
-    let api_base = format!("https://api.github.com/repos/{}", repo.trim_matches('/'));
+    let api_base = format!("https://api.github.com/repos/{}", repo.trim());
     let mut created = 0_usize;
 
     for sprint in &bundle.model.sprints {
@@ -62,7 +111,7 @@ async fn push_live(
             }))
             .send()
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.without_url().to_string())?;
 
         let milestone_number = if ms_resp.status().is_success() {
             ms_resp
@@ -106,7 +155,7 @@ async fn push_live(
                 .json(&issue_payload)
                 .send()
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.without_url().to_string())?;
 
             if resp.status().is_success() {
                 created += 1;
@@ -117,6 +166,7 @@ async fn push_live(
     Ok((format!("https://github.com/{repo}/issues"), created))
 }
 
+/// Construit l'export JSON structuré des Milestones/Issues GitHub pour le mode *Dry-Run*.
 pub fn build_github_export_json(bundle: &AnalysisBundle) -> String {
     let issues: Vec<_> = bundle
         .model

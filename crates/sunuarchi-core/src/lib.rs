@@ -7,7 +7,7 @@
 //! - `diagrams` : générateurs déterministes (SQL, MCD Merise SVG, Mermaid, PlantUML, StarUML `.mdj`).
 //! - `llm` : routeur Multi-LLMs (Groq, DeepSeek, Gemini, Claude, OpenAI, Ollama) + Whisper.
 //! - `agents` : orchestration des 4 agents spécialisés + estimation déterministe FCFA.
-//! - `connectors` : intégrations Trello, GitHub Issues, Slack, Gmail (Human-in-the-Loop + Dry-Run).
+//! - `connectors` : intégrations Trello, ClickUp, GitHub Issues, Slack, Gmail (Human-in-the-Loop + Dry-Run).
 
 pub mod agents;
 pub mod connectors;
@@ -19,12 +19,14 @@ pub mod prompt_loader;
 pub mod storage;
 
 pub use agents::{enrich_sprints_and_endpoints, estimate_project_fcfa, SunuArchiEngine};
-pub use connectors::{execute_sync, SyncOutcome, SyncRequest, SyncTarget};
+pub use connectors::{
+    connectors_status, execute_sync, ConnectorStatus, SyncOutcome, SyncRequest, SyncTarget,
+};
 pub use diagrams::generate_all_artifacts;
 pub use error::{CoreError, CoreResult};
 pub use llm::{
-    transcribe_audio_bytes, LlmBackend, LlmRequest, LlmResponse, MultiLlmRouter, ProviderConfig,
-    ProviderInfo, ProviderKind,
+    sanitize_audio_filename, transcribe_audio_bytes, LlmBackend, LlmRequest, LlmResponse,
+    MultiLlmRouter, ProviderConfig, ProviderInfo, ProviderKind, MAX_AUDIO_BYTES,
 };
 pub use model::{
     Actor, AgentStepLog, AnalysisBundle, ApiEndpoint, Association, Attribute, Cardinality,

@@ -1,3 +1,5 @@
+//! Connecteur **Trello REST API** avec bascule automatique en mode *Dry-Run*.
+
 use std::path::Path;
 use std::time::Duration;
 
@@ -10,7 +12,7 @@ use crate::model::{sanitize_ident, AnalysisBundle};
 
 /// Pousse les Sprints et User Stories vers un vrai tableau **Trello** via REST API.
 /// Si `TRELLO_API_KEY`/`TRELLO_TOKEN` manquent ou si le réseau échoue, génère un export JSON local.
-pub async fn sync_trello(bundle: &AnalysisBundle, export_dir: &Path) -> SyncOutcome {
+pub(crate) async fn sync_trello(bundle: &AnalysisBundle, export_dir: &Path) -> SyncOutcome {
     let payload = build_trello_export_json(bundle);
     let (Some(api_key), Some(token)) = (
         non_empty_env("TRELLO_API_KEY"),
@@ -61,12 +63,15 @@ async fn push_live(
         ])
         .send()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.without_url().to_string())?;
 
     if !board_resp.status().is_success() {
         return Err(format!("Trello board HTTP {}", board_resp.status()));
     }
-    let board: serde_json::Value = board_resp.json().await.map_err(|e| e.to_string())?;
+    let board: serde_json::Value = board_resp
+        .json()
+        .await
+        .map_err(|e| e.without_url().to_string())?;
     let board_id = board["id"]
         .as_str()
         .ok_or_else(|| "ID board Trello absent".to_string())?;
@@ -87,12 +92,15 @@ async fn push_live(
             ])
             .send()
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.without_url().to_string())?;
 
         if !list_resp.status().is_success() {
             return Err(format!("Trello list HTTP {}", list_resp.status()));
         }
-        let list_val: serde_json::Value = list_resp.json().await.map_err(|e| e.to_string())?;
+        let list_val: serde_json::Value = list_resp
+            .json()
+            .await
+            .map_err(|e| e.without_url().to_string())?;
         let Some(list_id) = list_val["id"].as_str() else {
             continue;
         };
@@ -123,7 +131,7 @@ async fn push_live(
                 ])
                 .send()
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.without_url().to_string())?;
 
             if card_resp.status().is_success() {
                 cards_created += 1;
@@ -134,6 +142,7 @@ async fn push_live(
     Ok((board_url, cards_created))
 }
 
+/// Construit l'export JSON structuré d'un tableau Trello pour le mode *Dry-Run*.
 pub fn build_trello_export_json(bundle: &AnalysisBundle) -> String {
     let lists: Vec<_> = bundle
         .model

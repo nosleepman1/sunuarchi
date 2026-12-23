@@ -3219,10 +3219,12 @@ name = "sunuarchi-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "serde",
  "serde_json",
  "sunuarchi-core",
  "tokio",
+ "tower",
  "tower-http",
 ]
 

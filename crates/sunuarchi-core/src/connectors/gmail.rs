@@ -1,3 +1,6 @@
+//! Connecteur **Gmail SMTP SSL** générant un récapitulatif HTML échappé contre XSS
+//! accompagné des pièces jointes techniques, avec bascule *Dry-Run*.
+
 use std::path::Path;
 
 use lettre::message::{Attachment, MultiPart, SinglePart};
@@ -10,7 +13,7 @@ use crate::model::{sanitize_ident, AnalysisBundle};
 
 /// Envoie le dossier technique complet (HTML + pièces jointes `schema.sql`, `mcd.svg`,
 /// `diagram.puml`, `project.mdj`) via Gmail SMTP SSL (`465`, Mot de passe d'application).
-pub async fn sync_gmail(
+pub(crate) async fn sync_gmail(
     bundle: &AnalysisBundle,
     recipient: Option<&str>,
     export_dir: &Path,
@@ -30,7 +33,7 @@ pub async fn sync_gmail(
 
     let target_email = recipient
         .map(str::trim)
-        .filter(|s| s.contains('@'))
+        .filter(|s| is_valid_email_recipient(s))
         .unwrap_or(&user);
 
     match send_smtp_email(&user, &app_pass, target_email, bundle, &html_body).await {
@@ -50,6 +53,26 @@ pub async fn sync_gmail(
             &format!("Mode secours hors-ligne ({err}) : récapitulatif HTML exporté en local"),
         ),
     }
+}
+
+/// Vérifie qu'une adresse e-mail destinataire est bien formée et dépourvue de caractères
+/// de contrôle ou de chevrons (`<`, `>`) pouvant injecter des en-têtes SMTP.
+pub fn is_valid_email_recipient(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 254 {
+        return false;
+    }
+    if trimmed
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '<' | '>' | ',' | ';' | '"' | ' ' | '\t'))
+    {
+        return false;
+    }
+    let mut parts = trimmed.split('@');
+    let (Some(local), Some(domain), None) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    !local.is_empty() && !domain.is_empty() && domain.contains('.')
 }
 
 async fn send_smtp_email(
@@ -113,6 +136,8 @@ async fn send_smtp_email(
     Ok(())
 }
 
+/// Construit le récapitulatif HTML complet du dossier technique en échappant
+/// systématiquement tous les champs dynamiques contre les injections HTML/XSS.
 pub fn build_gmail_html(bundle: &AnalysisBundle) -> String {
     let sprints_html: String = bundle
         .model
@@ -125,17 +150,19 @@ pub fn build_gmail_html(bundle: &AnalysisBundle) -> String {
                 .map(|t| {
                     format!(
                         "<li><b>[{}] {}</b> ({}h · {}) — {}</li>",
-                        t.priority.as_str(),
-                        t.title,
+                        escape_html(t.priority.as_str()),
+                        escape_html(&t.title),
                         t.hours,
-                        t.role,
-                        t.user_story
+                        escape_html(&t.role),
+                        escape_html(&t.user_story)
                     )
                 })
                 .collect();
             format!(
                 "<h4>Sprint {} — {}</h4><ul>{}</ul>",
-                s.number, s.goal, tasks
+                s.number,
+                escape_html(&s.goal),
+                tasks
             )
         })
         .collect();
@@ -151,14 +178,29 @@ pub fn build_gmail_html(bundle: &AnalysisBundle) -> String {
 {sprints_html}
 <hr><p style="font-size:12px;color:#555;">Pièces jointes : schema.sql · mcd.svg · diagram.puml · project.mdj — Équipe L'Aube d'Or (ISI Keur Massar)</p>
 </body></html>"#,
-        name = bundle.model.name,
-        summary = bundle.model.summary,
+        name = escape_html(&bundle.model.name),
+        summary = escape_html(&bundle.model.summary),
         tables = bundle.sql_report.tables_created.len(),
         hours = bundle.estimate.total_hours,
         days = bundle.estimate.total_days,
         min_fcfa = bundle.estimate.min_fcfa,
         max_fcfa = bundle.estimate.max_fcfa,
     )
+}
+
+fn escape_html(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 fn dry_run(export_dir: &Path, project_name: &str, html: &str, reason: &str) -> SyncOutcome {
