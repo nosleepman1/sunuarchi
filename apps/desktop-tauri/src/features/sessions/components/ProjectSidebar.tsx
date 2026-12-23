@@ -1,4 +1,11 @@
-import { Cpu, Database, FolderKanban, Wifi, WifiOff } from "lucide-react";
+import {
+  Cpu,
+  Database,
+  FolderKanban,
+  KeyRound,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 
 import type {
   ProjectRecord,
@@ -13,6 +20,7 @@ interface ProjectSidebarProps {
   projects: ProjectRecord[];
   activeProjectId: string | null;
   onSelectProject: (project: ProjectRecord) => void;
+  onOpenSettings: () => void;
 }
 
 export function ProjectSidebar({
@@ -22,6 +30,7 @@ export function ProjectSidebar({
   projects,
   activeProjectId,
   onSelectProject,
+  onOpenSettings,
 }: ProjectSidebarProps) {
   const configuredCount = providers.filter((p) => p.configured).length;
 
@@ -143,6 +152,17 @@ export function ProjectSidebar({
             })}
           </ul>
         )}
+      </div>
+
+      <div className="border-t border-[#E4E0D6] p-3">
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-[#D8D3C8] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#111827] transition-colors hover:border-[#111827] hover:bg-white active:scale-[0.98]"
+        >
+          <KeyRound className="h-3.5 w-3.5 text-[#A46F14]" />
+          Paramètres · Clés API
+        </button>
       </div>
     </aside>
   );

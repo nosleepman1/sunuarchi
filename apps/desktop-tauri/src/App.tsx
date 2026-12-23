@@ -29,6 +29,7 @@ import { AgentTracePanel } from "./features/workspace/components/AgentTracePanel
 import { DiagramsView } from "./features/diagrams/components/DiagramsView";
 import { SprintsEstimateView } from "./features/sprints/components/SprintsEstimateView";
 import { SyncPanel } from "./features/sync/components/SyncPanel";
+import { SettingsModal } from "./features/settings/components/SettingsModal";
 
 type WorkbenchTab = "diagrams" | "sprints" | "sync";
 
@@ -51,6 +52,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [bundle, setBundle] = useState<AnalysisBundle | null>(null);
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("diagrams");
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   useEffect(() => {
     void refreshMeta();
@@ -119,6 +121,7 @@ export function App() {
         projects={projects}
         activeProjectId={activeProjectId}
         onSelectProject={(p) => void handleSelectProject(p)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
       <main className="grid flex-1 grid-cols-1 gap-4 overflow-hidden p-4 xl:grid-cols-12">
@@ -245,6 +248,12 @@ export function App() {
           </div>
         </section>
       </main>
+
+      <SettingsModal
+        open={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        onSaved={() => void refreshMeta()}
+      />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   ExportSummarySchema,
   ProjectRecordSchema,
   ProviderInfoSchema,
+  SettingsSnapshotSchema,
   SyncOutcomeSchema,
   type AnalysisBundle,
   type ArtifactRecord,
@@ -16,6 +17,7 @@ import {
   type ProjectRecord,
   type ProviderInfo,
   type ProviderKind,
+  type SettingsSnapshot,
   type SyncOutcome,
   type SyncTarget,
 } from "../schemas/sunuarchi";
@@ -187,4 +189,30 @@ export async function transcribeVoiceBase64(
     z.object({ text: z.string() })
   );
   return res.text;
+}
+
+export async function fetchApiSettings(): Promise<SettingsSnapshot> {
+  if (!isTauriRuntime()) {
+    throw new Error(
+      "La gestion intégrée des clés API est disponible dans l'application Desktop Tauri."
+    );
+  }
+  const raw: unknown = await invoke("get_api_settings");
+  return SettingsSnapshotSchema.parse(raw);
+}
+
+export async function saveApiSettings(
+  updates: Record<string, string>,
+  clearKeys: string[]
+): Promise<SettingsSnapshot> {
+  if (!isTauriRuntime()) {
+    throw new Error(
+      "La sauvegarde des clés API nécessite l'application Desktop Tauri."
+    );
+  }
+  const raw: unknown = await invoke("save_api_settings", {
+    updates,
+    clearKeys,
+  });
+  return SettingsSnapshotSchema.parse(raw);
 }

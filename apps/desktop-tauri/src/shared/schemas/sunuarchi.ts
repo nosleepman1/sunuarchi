@@ -216,3 +216,23 @@ export const ExportSummarySchema = z.object({
 });
 
 export type ExportSummary = z.infer<typeof ExportSummarySchema>;
+
+export const ApiSettingItemSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  category: z.enum(["llm", "connector"]),
+  is_secret: z.boolean(),
+  configured: z.boolean(),
+  value_preview: z.string(),
+  placeholder: z.string(),
+});
+
+export type ApiSettingItem = z.infer<typeof ApiSettingItemSchema>;
+
+export const SettingsSnapshotSchema = z.object({
+  env_path: z.string(),
+  data_dir: z.string(),
+  items: z.array(ApiSettingItemSchema),
+});
+
+export type SettingsSnapshot = z.infer<typeof SettingsSnapshotSchema>;
