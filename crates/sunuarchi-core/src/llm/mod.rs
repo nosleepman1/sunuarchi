@@ -9,7 +9,7 @@ use crate::error::CoreResult;
 
 pub use providers::{ProviderConfig, ProviderInfo, ProviderKind};
 pub use router::MultiLlmRouter;
-pub use whisper::transcribe_audio_bytes;
+pub use whisper::{sanitize_audio_filename, transcribe_audio_bytes, MAX_AUDIO_BYTES};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LlmRequest {
