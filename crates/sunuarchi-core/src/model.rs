@@ -54,10 +54,11 @@ impl Cardinality {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Priority {
     #[serde(alias = "p0", alias = "urgent", alias = "URGENT")]
     P0,
+    #[default]
     #[serde(alias = "p1", alias = "high", alias = "HIGH")]
     P1,
     #[serde(
@@ -84,22 +85,37 @@ impl Priority {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Actor {
+    #[serde(deserialize_with = "deserialize_string_lenient")]
     pub name: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub role: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UseCase {
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub id: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub actor: String,
+    #[serde(deserialize_with = "deserialize_string_lenient")]
     pub title: String,
     #[serde(default, deserialize_with = "deserialize_string_or_vec")]
     pub includes: Vec<String>,
 }
 
+fn default_data_type() -> String {
+    "VARCHAR(255)".to_string()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attribute {
+    #[serde(deserialize_with = "deserialize_string_lenient")]
     pub name: String,
+    #[serde(
+        default = "default_data_type",
+        alias = "type",
+        deserialize_with = "deserialize_string_lenient"
+    )]
     pub data_type: String,
     #[serde(default)]
     pub primary_key: bool,
@@ -111,9 +127,11 @@ pub struct Attribute {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entity {
+    #[serde(deserialize_with = "deserialize_string_lenient")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub description: String,
+    #[serde(default)]
     pub attributes: Vec<Attribute>,
     #[serde(default, deserialize_with = "deserialize_string_or_vec")]
     pub methods: Vec<String>,
@@ -121,9 +139,12 @@ pub struct Entity {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Association {
+    #[serde(deserialize_with = "deserialize_string_lenient")]
     pub name: String,
+    #[serde(deserialize_with = "deserialize_string_lenient")]
     pub from_entity: String,
     pub from_card: Cardinality,
+    #[serde(deserialize_with = "deserialize_string_lenient")]
     pub to_entity: String,
     pub to_card: Cardinality,
     #[serde(default, deserialize_with = "deserialize_string_or_vec")]
@@ -132,45 +153,73 @@ pub struct Association {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SequenceStep {
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub from: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub to: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiEndpoint {
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub method: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub path: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub summary: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SprintTask {
+    #[serde(deserialize_with = "deserialize_string_lenient")]
     pub title: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub user_story: String,
+    #[serde(default)]
     pub priority: Priority,
-    #[serde(deserialize_with = "deserialize_u32_lenient")]
+    #[serde(
+        default = "default_hours",
+        deserialize_with = "deserialize_u32_lenient"
+    )]
     pub hours: u32,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub role: String,
     #[serde(default, deserialize_with = "deserialize_string_or_vec")]
     pub acceptance_criteria: Vec<String>,
 }
 
+fn default_hours() -> u32 {
+    4
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sprint {
-    #[serde(deserialize_with = "deserialize_u32_lenient")]
+    #[serde(
+        default = "default_sprint_num",
+        deserialize_with = "deserialize_u32_lenient"
+    )]
     pub number: u32,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub goal: String,
+    #[serde(default)]
     pub tasks: Vec<SprintTask>,
+}
+
+fn default_sprint_num() -> u32 {
+    1
 }
 
 /// Source de vérité unique produite par l'Agent Architecte GL.
 /// Tous les diagrammes (Merise, UML, PlantUML, StarUML), le SQL et les Sprints en découlent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectModel {
+    #[serde(deserialize_with = "deserialize_string_lenient")]
     pub name: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub summary: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub domain: String,
     #[serde(default, deserialize_with = "deserialize_string_or_vec")]
     pub local_payments: Vec<String>,
@@ -256,6 +305,58 @@ pub struct AnalysisBundle {
     pub step_logs: Vec<AgentStepLog>,
 }
 
+/// Convertit n'importe quelle valeur JSON produite par un LLM (chaîne, nombre, booléen ou objet
+/// `{ "name": "quantite", "type": "INT" }`) en chaîne de caractères exploitable.
+fn json_value_to_string(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::Null => None,
+        serde_json::Value::String(s) => {
+            let t = s.trim();
+            (!t.is_empty()).then(|| t.to_string())
+        }
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        serde_json::Value::Bool(b) => Some(b.to_string()),
+        serde_json::Value::Object(map) => {
+            const PREFERRED_KEYS: &[&str] = &[
+                "name",
+                "title",
+                "label",
+                "text",
+                "question",
+                "criteria",
+                "criterion",
+                "description",
+                "summary",
+                "id",
+                "value",
+            ];
+            for key in PREFERRED_KEYS {
+                if let Some(val) = map.get(*key).and_then(json_value_to_string) {
+                    return Some(val);
+                }
+            }
+            for val in map.values() {
+                if let Some(s) = json_value_to_string(val) {
+                    return Some(s);
+                }
+            }
+            None
+        }
+        serde_json::Value::Array(arr) => {
+            let joined: Vec<String> = arr.iter().filter_map(json_value_to_string).collect();
+            (!joined.is_empty()).then(|| joined.join(", "))
+        }
+    }
+}
+
+fn deserialize_string_lenient<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let val = serde_json::Value::deserialize(deserializer)?;
+    Ok(json_value_to_string(&val).unwrap_or_default())
+}
+
 fn deserialize_string_or_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
 where
     D: Deserializer<'de>,
@@ -266,7 +367,7 @@ where
         type Value = Vec<String>;
 
         fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-            formatter.write_str("null, a string, or a sequence of strings")
+            formatter.write_str("null, a string, an object, or a sequence of strings/objects")
         }
 
         fn visit_unit<E>(self) -> Result<Self::Value, E> {
@@ -286,13 +387,16 @@ where
             }
         }
 
-        fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
-            let trimmed = v.trim();
-            if trimmed.is_empty() {
-                Ok(Vec::new())
-            } else {
-                Ok(vec![trimmed.to_string()])
-            }
+        fn visit_string<E: de::Error>(self, v: String) -> Result<Self::Value, E> {
+            self.visit_str(&v)
+        }
+
+        fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+        where
+            A: de::MapAccess<'de>,
+        {
+            let val = serde_json::Value::deserialize(de::value::MapAccessDeserializer::new(map))?;
+            Ok(json_value_to_string(&val).into_iter().collect())
         }
 
         fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
@@ -300,12 +404,9 @@ where
             A: SeqAccess<'de>,
         {
             let mut items = Vec::new();
-            while let Some(elem) = seq.next_element::<Option<String>>()? {
-                if let Some(s) = elem {
-                    let trimmed = s.trim();
-                    if !trimmed.is_empty() {
-                        items.push(trimmed.to_string());
-                    }
+            while let Some(elem) = seq.next_element::<serde_json::Value>()? {
+                if let Some(s) = json_value_to_string(&elem) {
+                    items.push(s);
                 }
             }
             Ok(items)
@@ -530,5 +631,75 @@ mod tests {
         assert_eq!(model.sprints[0].tasks[1].hours, 1);
         assert!(model.sprints[0].tasks[1].acceptance_criteria.is_empty());
         assert!(model.clarification_questions.is_empty());
+    }
+
+    #[test]
+    fn deserializes_groq_objects_inside_string_arrays_and_map_fields() {
+        let json = r#"{
+            "name": "SunuMarket",
+            "summary": {"text": "Marketplace multi-vendeurs au Sénégal"},
+            "domain": "E-commerce",
+            "local_payments": [{"name": "Wave"}, {"label": "Orange Money"}],
+            "entities": [
+                {
+                    "name": "Commande",
+                    "attributes": [
+                        {"name": "id", "type": "INTEGER", "primary_key": true}
+                    ],
+                    "methods": [{"name": "calculerTotal()", "returns": "DECIMAL"}]
+                },
+                {
+                    "name": "Produit",
+                    "attributes": [
+                        {"name": "id", "data_type": "INTEGER", "primary_key": true}
+                    ]
+                }
+            ],
+            "associations": [
+                {
+                    "name": "Contenir",
+                    "from_entity": "Commande",
+                    "from_card": "1,n",
+                    "to_entity": "Produit",
+                    "to_card": "0,n",
+                    "attributes": [
+                        {"name": "quantite", "data_type": "INTEGER"},
+                        {"name": "prix_unitaire", "data_type": "DECIMAL"}
+                    ]
+                }
+            ],
+            "sprints": [
+                {
+                    "number": 1,
+                    "goal": "Catalogue",
+                    "tasks": [
+                        {
+                            "title": "Fiche produit",
+                            "acceptance_criteria": [{"criteria": "Affiche le prix en FCFA"}]
+                        }
+                    ]
+                }
+            ],
+            "clarification_questions": [{"question": "Quel taux de commission vendeur ?"}]
+        }"#;
+
+        let model: ProjectModel =
+            serde_json::from_str(json).expect("Groq map-in-string payload must deserialize");
+        assert_eq!(model.summary, "Marketplace multi-vendeurs au Sénégal");
+        assert_eq!(model.local_payments, vec!["Wave", "Orange Money"]);
+        assert_eq!(model.entities[0].attributes[0].data_type, "INTEGER");
+        assert_eq!(model.entities[0].methods, vec!["calculerTotal()"]);
+        assert_eq!(
+            model.associations[0].attributes,
+            vec!["quantite", "prix_unitaire"]
+        );
+        assert_eq!(
+            model.sprints[0].tasks[0].acceptance_criteria,
+            vec!["Affiche le prix en FCFA"]
+        );
+        assert_eq!(
+            model.clarification_questions,
+            vec!["Quel taux de commission vendeur ?"]
+        );
     }
 }
