@@ -1,0 +1,40 @@
+# Secrets & environnement (NE JAMAIS COMMITER .env)
+.env
+.env.local
+.env.*.local
+
+# Rust / Cargo
+/target/
+**/target/
+**/*.rs.bk
+*.pdb
+
+# Node / TypeScript / Tauri / VS Code Extension
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+**/build/
+*.vsix
+.vite/
+
+# Base de données locale & exports temporaires
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+exports/
+tmp/
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/settings.json
+.idea/
