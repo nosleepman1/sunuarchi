@@ -1,0 +1,14 @@
+[package]
+name = "sunuarchi-mcp"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Serveur MCP (Model Context Protocol) 100 % Rust pour brancher SunuArchi dans Antigravity, Cursor, Claude Desktop et VS Code."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sunuarchi-core = { path = "../sunuarchi-core" }
+tokio.workspace = true
