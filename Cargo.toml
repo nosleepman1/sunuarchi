@@ -4,6 +4,7 @@ members = [
     "crates/sunuarchi-core",
     "crates/sunuarchi-mcp",
     "crates/sunuarchi-server",
+    "apps/desktop-tauri/src-tauri",
 ]
 
 [workspace.package]
