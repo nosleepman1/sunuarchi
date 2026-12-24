@@ -36,8 +36,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../../../prompts/*.md": "prompts/",
-      "../../../knowledge/*.md": "knowledge/"
+      "../../../prompts/": "prompts/",
+      "../../../knowledge/": "knowledge/"
     },
     "windows": {
       "nsis": {
