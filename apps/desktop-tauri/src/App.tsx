@@ -17,11 +17,14 @@ import {
 } from "lucide-react";
 
 import {
+  deleteProject,
   fetchConnectorsStatus,
   fetchProjectArtifacts,
   fetchProjects,
   fetchProviders,
   loadProjectBundle,
+  refineProject,
+  renameProject,
   runAgentAnalysis,
 } from "./shared/api/bridge";
 import { extractErrorMessage } from "./shared/utils/errors";
@@ -46,11 +49,13 @@ import {
 import { SprintsEstimateView } from "./features/sprints/components/SprintsEstimateView";
 import { SyncPanel } from "./features/sync/components/SyncPanel";
 import { SettingsModal } from "./features/settings/components/SettingsModal";
+import { OnboardingModal } from "./features/onboarding/components/OnboardingModal";
 
 type WorkbenchTab = "diagrams" | "sprints" | "sync";
 type ThemeMode = "dark" | "light";
 
 const THEME_STORAGE_KEY = "sunuarchi_theme_mode";
+const ONBOARDING_DISMISSED_KEY = "sunuarchi_onboarding_dismissed";
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -92,6 +97,9 @@ export function App() {
   const [requestedDiagramTab, setRequestedDiagramTab] =
     useState<DiagramTab>("mcd_svg");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [refineMode, setRefineMode] = useState(true);
+  const [onboardingChecked, setOnboardingChecked] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -116,8 +124,34 @@ export function App() {
       setProviders(provList);
       setProjects(projList);
       setConnectorsStatus(connList);
+
+      if (!onboardingChecked) {
+        setOnboardingChecked(true);
+        const cloudConfigured = provList.filter(
+          (p) => p.kind !== "ollama" && p.configured
+        ).length;
+        let dismissed = false;
+        try {
+          dismissed =
+            window.localStorage.getItem(ONBOARDING_DISMISSED_KEY) === "1";
+        } catch {
+          dismissed = false;
+        }
+        if (cloudConfigured === 0 && !dismissed && provList.length > 0) {
+          setIsOnboardingOpen(true);
+        }
+      }
     } catch {
       // Fallback silencieux hors Tauri
+    }
+  }
+
+  function handleDismissOnboarding(): void {
+    setIsOnboardingOpen(false);
+    try {
+      window.localStorage.setItem(ONBOARDING_DISMISSED_KEY, "1");
+    } catch {
+      // Ignore storage errors
     }
   }
 
@@ -131,6 +165,43 @@ export function App() {
     setActiveTab("diagrams");
     setArtifactPaneOpen(false);
     setArtifactMaximized(false);
+    setRefineMode(true);
+  }
+
+  async function handleRenameProject(
+    projectId: string,
+    newName: string
+  ): Promise<void> {
+    try {
+      const updated = await renameProject(projectId, newName);
+      setProjects((prev) =>
+        prev.map((p) => (p.id === projectId ? updated : p))
+      );
+      if (bundle && bundle.project_id === projectId) {
+        setBundle({
+          ...bundle,
+          model: { ...bundle.model, name: updated.name },
+        });
+      }
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, "Impossible de renommer cette session.")
+      );
+    }
+  }
+
+  async function handleDeleteProject(projectId: string): Promise<void> {
+    try {
+      await deleteProject(projectId);
+      setProjects((prev) => prev.filter((p) => p.id !== projectId));
+      if (activeProjectId === projectId) {
+        handleNewSession();
+      }
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, "Impossible de supprimer cette session.")
+      );
+    }
   }
 
   function openArtifact(tab: WorkbenchTab, diagramTab?: DiagramTab): void {
@@ -143,7 +214,9 @@ export function App() {
 
   async function handleRunAnalysis(overrideNeed?: string): Promise<void> {
     const promptToRun = (overrideNeed ?? need).trim();
-    if (promptToRun.length < 8 || isLoading) return;
+    const isRefining = Boolean(bundle && refineMode && !overrideNeed);
+    const minChars = isRefining ? 4 : 8;
+    if (promptToRun.length < minChars || isLoading) return;
 
     setIsLoading(true);
     setError(null);
@@ -151,9 +224,17 @@ export function App() {
     setLastSubmittedNeed(promptToRun);
     setNeed("");
     try {
-      const result = await runAgentAnalysis(promptToRun, selectedProvider);
+      const result =
+        isRefining && bundle
+          ? await refineProject(
+              bundle.project_id,
+              promptToRun,
+              selectedProvider
+            )
+          : await runAgentAnalysis(promptToRun, selectedProvider);
       setBundle(result);
       setActiveProjectId(result.project_id);
+      setRefineMode(true);
       setActiveTab("diagrams");
       setRequestedDiagramTab("mcd_svg");
       setArtifactPaneOpen(true);
@@ -175,6 +256,7 @@ export function App() {
     try {
       const reloaded = await loadProjectBundle(project.id);
       setBundle(reloaded);
+      setRefineMode(true);
       setArchivedArtifacts([]);
       setActiveTab("diagrams");
       setRequestedDiagramTab("mcd_svg");
@@ -216,6 +298,8 @@ export function App() {
           projects={projects}
           activeProjectId={activeProjectId}
           onSelectProject={(p) => void handleSelectProject(p)}
+          onRenameProject={handleRenameProject}
+          onDeleteProject={handleDeleteProject}
           onNewSession={handleNewSession}
           onOpenSettings={() => setIsSettingsOpen(true)}
         />
@@ -471,6 +555,10 @@ export function App() {
                         providers={providers}
                         selectedProvider={selectedProvider}
                         onSelectProvider={setSelectedProvider}
+                        refiningProjectName={
+                          bundle && refineMode ? bundle.model.name : null
+                        }
+                        onExitRefineMode={() => setRefineMode(false)}
                       />
                     </div>
                   </div>
@@ -604,6 +692,15 @@ export function App() {
         open={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         onSaved={() => void refreshMeta()}
+      />
+
+      <OnboardingModal
+        open={isOnboardingOpen}
+        onClose={handleDismissOnboarding}
+        onConfigured={() => {
+          handleDismissOnboarding();
+          void refreshMeta();
+        }}
       />
     </div>
   );

@@ -25,6 +25,8 @@ interface PromptComposerProps {
   providers: ProviderInfo[];
   selectedProvider: ProviderKind | null;
   onSelectProvider: (kind: ProviderKind | null) => void;
+  refiningProjectName?: string | null;
+  onExitRefineMode?: () => void;
 }
 
 export const SCENARIO_PRESETS: readonly { label: string; prompt: string }[] = [
@@ -58,6 +60,8 @@ export function PromptComposer({
   providers,
   selectedProvider,
   onSelectProvider,
+  refiningProjectName,
+  onExitRefineMode,
 }: PromptComposerProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -141,13 +145,16 @@ export function PromptComposer({
   function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>): void {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
       event.preventDefault();
-      if (!isLoading && need.trim().length >= 8) {
+      const minLen = refiningProjectName ? 4 : 8;
+      if (!isLoading && need.trim().length >= minLen) {
         onSubmit();
       }
     }
   }
 
-  const canSubmit = !isLoading && !isTranscribing && need.trim().length >= 8;
+  const minLen = refiningProjectName ? 4 : 8;
+  const canSubmit =
+    !isLoading && !isTranscribing && need.trim().length >= minLen;
   const activeCount = providers.filter((p) => p.configured).length;
 
   return (
@@ -155,12 +162,34 @@ export function PromptComposer({
       className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 transition-colors focus-within:border-[var(--ink-faint)]"
       style={{ boxShadow: "var(--shadow-composer)" }}
     >
+      {refiningProjectName && (
+        <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-1.5 text-[11px]">
+          <span className="truncate font-medium text-[var(--ink-muted)]">
+            Itération sur{" "}
+            <strong className="text-[var(--ink)]">{refiningProjectName}</strong>
+          </span>
+          {onExitRefineMode && (
+            <button
+              type="button"
+              onClick={onExitRefineMode}
+              className="shrink-0 text-[10px] text-[var(--ink-faint)] hover:text-[var(--ink)]"
+            >
+              Nouveau projet
+            </button>
+          )}
+        </div>
+      )}
+
       <textarea
         rows={3}
         value={need}
         onChange={(e) => onChangeNeed(e.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="Décrivez votre besoin logiciel, ou dictez au micro…"
+        placeholder={
+          refiningProjectName
+            ? "Ex. « Ajoute une entité Livreur avec suivi GPS et recalcule les sprints »…"
+            : "Décrivez votre besoin logiciel, ou dictez au micro…"
+        }
         className="w-full resize-none bg-transparent px-1 py-0.5 text-[13px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none"
       />
 
