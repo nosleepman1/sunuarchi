@@ -1,40 +1,44 @@
 @import "tailwindcss";
 
 :root {
-  /* Swiss Architectural Monograph — Warm Paper Canvas */
-  --bg: #f6f4ee;
-  --bg-subtle: #eeebe2;
-  --bg-elevated: #fbfaf6;
-  --bg-ink: #131312;
-  --bg-ink-subtle: #1d1d1b;
+  /* Flagship Calm-Visibility Light Canvas (Antigravity-inspired) */
+  --bg: #ffffff;
+  --bg-subtle: #f5f6f8;
+  --bg-elevated: #ffffff;
+  --bg-pill: #f1f3f5;
+  --bg-pill-hover: #e5e8ec;
+  --bg-ink: #111214;
+  --bg-ink-elevated: #181a1f;
 
-  /* Typography Ink Hierarchy (WCAG 2.2 AA+ calibrated) */
-  --ink: #131312;
-  --ink-secondary: #3f3d37;
-  --ink-muted: #5c5950;
-  --ink-on-dark: #f6f4ee;
-  --ink-on-dark-muted: #b7b3a8;
+  /* Ink Hierarchy (WCAG 2.2 AA+ calibrated) */
+  --ink: #111214;
+  --ink-secondary: #454952;
+  --ink-muted: #5f6570;
+  --ink-on-dark: #f7f8fa;
+  --ink-on-dark-muted: #a0a6b1;
 
-  /* 1px Architectural Hairlines */
-  --border: #dcd8cc;
-  --border-strong: #c4bfb0;
-  --border-dark: #2c2b28;
+  /* Crisp Neutral Hairlines */
+  --border: rgba(17, 18, 20, 0.08);
+  --border-strong: rgba(17, 18, 20, 0.14);
+  --border-dark: rgba(255, 255, 255, 0.1);
 
-  /* Single Surgical Focal Accent — Signal Cobalt */
-  --accent: #1d4ed8;
-  --accent-hover: #1e40af;
-  --accent-ink: #ffffff;
-  --accent-tint: #eef3fe;
+  /* Signature Action & Restrained Focal Accent */
+  --btn-primary-bg: #111214;
+  --btn-primary-hover: #262930;
+  --btn-primary-ink: #ffffff;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-tint: #eff4ff;
 
   /* Semantic Status */
   --ok: #15803d;
-  --ok-tint: #ecfdf3;
+  --ok-on-dark: #34d399;
 }
 
 @theme inline {
-  --font-serif: var(--font-display), Georgia, "Times New Roman", serif;
-  --font-sans: var(--font-body), system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-code), ui-monospace, SFMono-Regular, monospace;
+  --font-display: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-dm-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
 }
 
 html {
@@ -55,6 +59,7 @@ body {
 h1,
 h2,
 h3 {
+  font-family: var(--font-display);
   text-wrap: balance;
 }
 
@@ -66,7 +71,16 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-/* Tactile focus visibility */
+/* Subtle architectural atmospheric dot field for Hero only */
+.hero-dot-field {
+  background-image: radial-gradient(
+    rgba(37, 99, 235, 0.16) 1.25px,
+    transparent 1.25px
+  );
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 68% 58% at 50% 35%, #000 35%, transparent 100%);
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
