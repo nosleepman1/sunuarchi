@@ -62,6 +62,30 @@ impl SunuArchiEngine {
         guard.list_projects()
     }
 
+    /// Renomme un projet sauvegardé dans la base locale SQLite.
+    ///
+    /// # Errors
+    /// Retourne [`CoreError::InvalidInput`] ou [`CoreError::NotFound`].
+    pub fn rename_project(&self, project_id: &str, new_name: &str) -> CoreResult<ProjectRecord> {
+        let guard = self
+            .store
+            .lock()
+            .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+        guard.rename_project(project_id, new_name)
+    }
+
+    /// Supprime définitivement un projet et ses artefacts/sessions associés dans SQLite.
+    ///
+    /// # Errors
+    /// Retourne [`CoreError::NotFound`] si l'identifiant est inconnu.
+    pub fn delete_project(&self, project_id: &str) -> CoreResult<()> {
+        let guard = self
+            .store
+            .lock()
+            .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+        guard.delete_project(project_id)
+    }
+
     /// Retourne les artefacts versionnés sauvegardés en local pour un projet donné.
     pub fn get_project_artifacts(
         &self,
@@ -322,6 +346,140 @@ impl SunuArchiEngine {
             session_id,
             provider_used: arch_provider,
             model,
+            artifacts,
+            sql_report,
+            estimate,
+            step_logs,
+        })
+    }
+
+    /// Fait évoluer de manière itérative un projet existant (`project_id`) à partir d'une
+    /// consigne de modification (ex. « Ajoute une table Livreur avec suivi GPS »),
+    /// régénère les diagrammes, revalide SQLite en sandbox et crée une nouvelle version
+    /// d'artefacts (`version + 1`) dans `sunuarchi.db` sans perdre l'historique.
+    ///
+    /// # Errors
+    /// Retourne [`CoreError::NotFound`] si le projet n'existe pas ou [`CoreError::InvalidInput`]
+    /// si l'instruction est vide ou trop longue.
+    pub async fn refine_project(
+        &self,
+        project_id: &str,
+        instruction: &str,
+        preferred_provider: Option<ProviderKind>,
+    ) -> CoreResult<AnalysisBundle> {
+        let trimmed = instruction.trim();
+        if trimmed.len() < 4 {
+            return Err(CoreError::InvalidInput(
+                "Décrivez la modification souhaitée sur le projet (au moins 4 caractères)."
+                    .to_string(),
+            ));
+        }
+        if trimmed.chars().count() > MAX_NEED_CHARS {
+            return Err(CoreError::InvalidInput(format!(
+                "La consigne dépasse la taille maximale autorisée ({MAX_NEED_CHARS} caractères)."
+            )));
+        }
+
+        let current_bundle = self.load_project_bundle(project_id)?;
+        let current_model_json = serde_json::to_string(&current_bundle.model)?;
+        let mut step_logs: Vec<AgentStepLog> = vec![AgentStepLog {
+            agent: "Orchestrateur".to_string(),
+            tool: "context_loader".to_string(),
+            status: "ok".to_string(),
+            duration_ms: 1,
+            detail: format!(
+                "Modèle existant '{}' chargé ({} entités)",
+                current_bundle.model.name,
+                current_bundle.model.entities.len()
+            ),
+        }];
+
+        let refinement_brief = format!(
+            "MODÈLE JSON EXISTANT À FAIRE ÉVOLUER :\n{current_model_json}\n\n\
+             MODIFICATION DEMANDÉE PAR L'UTILISATEUR :\n{trimmed}\n\n\
+             CONSIGNE : Conserve les entités et fonctionnalités pertinentes existantes, applique \
+             précisément la modification demandée, mets à jour les associations, les endpoints API \
+             et les sprints en conséquence, et renvoie le ProjectModel JSON complet mis à jour."
+        );
+
+        let (mut updated_model, arch_provider, arch_log) = self
+            .run_architect_agent(&refinement_brief, preferred_provider)
+            .await?;
+        step_logs.push(arch_log);
+
+        let ops_start = Instant::now();
+        enrich_sprints_and_endpoints(&mut updated_model);
+        let estimate = estimate_project_fcfa(&updated_model);
+        step_logs.push(AgentStepLog {
+            agent: "Gestion & Ops".to_string(),
+            tool: "fcfa_estimator".to_string(),
+            status: "ok".to_string(),
+            duration_ms: ops_start.elapsed().as_millis() as u64,
+            detail: format!(
+                "Recalcul itératif : {} sprints · {}h ({} – {} FCFA)",
+                updated_model.sprints.len(),
+                estimate.total_hours,
+                estimate.min_fcfa,
+                estimate.max_fcfa
+            ),
+        });
+
+        let diag_start = Instant::now();
+        let mut artifacts = generate_all_artifacts(&updated_model);
+        step_logs.push(AgentStepLog {
+            agent: "Architecte GL".to_string(),
+            tool: "diagram_generators".to_string(),
+            status: "ok".to_string(),
+            duration_ms: diag_start.elapsed().as_millis() as u64,
+            detail: format!(
+                "Artefacts régénérés ({} entités, {} associations)",
+                updated_model.entities.len(),
+                updated_model.associations.len()
+            ),
+        });
+
+        let (final_ddl, sql_report, db_logs) = validate_or_autofix_sql(
+            self.llm.as_ref(),
+            &self.loader,
+            preferred_provider,
+            &artifacts.sql_ddl,
+            &artifacts.sql_seed,
+            3,
+        )
+        .await?;
+        artifacts.sql_ddl = final_ddl;
+        step_logs.extend(db_logs);
+
+        let model_json = serde_json::to_string_pretty(&updated_model)?;
+        let session_id = {
+            let mut guard = self
+                .store
+                .lock()
+                .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+            guard.save_refinement_analysis(
+                project_id,
+                &FullAnalysisPersist {
+                    name: &updated_model.name,
+                    summary: &updated_model.summary,
+                    domain: &updated_model.domain,
+                    budget_min_fcfa: estimate.min_fcfa,
+                    budget_max_fcfa: estimate.max_fcfa,
+                    provider: &arch_provider,
+                    user_need: trimmed,
+                    model_json: &model_json,
+                    artifacts: &artifacts,
+                    sql_valid: sql_report.valid,
+                    sprints: &updated_model.sprints,
+                    step_logs: &step_logs,
+                },
+            )?
+        };
+
+        Ok(AnalysisBundle {
+            project_id: project_id.to_string(),
+            session_id,
+            provider_used: arch_provider,
+            model: updated_model,
             artifacts,
             sql_report,
             estimate,
@@ -656,5 +814,74 @@ mod tests {
             reloaded.sql_report.tables_created,
             created.sql_report.tables_created
         );
+    }
+
+    #[tokio::test]
+    async fn refine_project_evolves_model_and_increments_sqlite_versions() {
+        let mock = MockLlm::with_replies(vec![
+            r#"{"in_scope": true, "reason": "", "refined_brief": "Boutique Dakar", "clarification_questions": []}"#,
+            r#"{
+                "name": "SunuBoutique",
+                "summary": "V1 boutique simple",
+                "domain": "Commerce",
+                "local_payments": ["Wave"],
+                "entities": [
+                    {"name": "Produit", "attributes": [{"name": "id", "data_type": "INTEGER", "primary_key": true}, {"name": "nom", "data_type": "VARCHAR(120)"}]}
+                ],
+                "associations": [],
+                "sprints": []
+            }"#,
+            r#"{
+                "name": "SunuBoutique",
+                "summary": "V2 avec module Livreur GPS",
+                "domain": "Commerce",
+                "local_payments": ["Wave"],
+                "entities": [
+                    {"name": "Produit", "attributes": [{"name": "id", "data_type": "INTEGER", "primary_key": true}, {"name": "nom", "data_type": "VARCHAR(120)"}]},
+                    {"name": "Livreur", "attributes": [{"name": "id", "data_type": "INTEGER", "primary_key": true}, {"name": "telephone", "data_type": "VARCHAR(30)"}]}
+                ],
+                "associations": [],
+                "sprints": []
+            }"#,
+        ]);
+
+        let engine = SunuArchiEngine::new(
+            mock,
+            PromptLoader::new("."),
+            LocalStore::open_in_memory().expect("db"),
+        );
+
+        let v1 = engine
+            .run_analysis("Application boutique simple à Dakar avec Wave", None)
+            .await
+            .expect("v1");
+        assert_eq!(v1.model.entities.len(), 1);
+
+        let v2 = engine
+            .refine_project(
+                &v1.project_id,
+                "Ajoute une entité Livreur avec téléphone",
+                None,
+            )
+            .await
+            .expect("v2 refine");
+        assert_eq!(v2.project_id, v1.project_id);
+        assert_eq!(v2.model.entities.len(), 2);
+        assert!(v2.sql_report.valid);
+        assert_eq!(
+            engine
+                .get_project_artifacts(&v1.project_id)
+                .expect("artifacts")
+                .len(),
+            20
+        );
+
+        let renamed = engine
+            .rename_project(&v1.project_id, "SunuBoutique Pro")
+            .expect("rename");
+        assert_eq!(renamed.name, "SunuBoutique Pro");
+
+        engine.delete_project(&v1.project_id).expect("delete");
+        assert!(engine.list_projects().expect("list").is_empty());
     }
 }
