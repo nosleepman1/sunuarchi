@@ -5,7 +5,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::error::CoreResult;
+use crate::error::{CoreError, CoreResult};
 use crate::model::{AgentStepLog, GeneratedArtifacts, Sprint};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -712,6 +712,199 @@ impl LocalStore {
         tx.commit()?;
         Ok((project_id, session_id))
     }
+
+    /// Renomme un projet existant et met à jour son horodatage `updated_at`.
+    ///
+    /// # Errors
+    /// Retourne [`CoreError::InvalidInput`] si le nom est vide ou trop long (> 120 car.),
+    /// ou [`CoreError::NotFound`] si l'identifiant est inconnu.
+    pub fn rename_project(&self, project_id: &str, new_name: &str) -> CoreResult<ProjectRecord> {
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() || trimmed.chars().count() > 120 {
+            return Err(CoreError::InvalidInput(
+                "Le nom du projet doit contenir entre 1 et 120 caractères.".to_string(),
+            ));
+        }
+        let now = Utc::now().to_rfc3339();
+        let affected = self.conn.execute(
+            "UPDATE projects SET name = ?1, updated_at = ?2 WHERE id = ?3",
+            params![trimmed, now, project_id],
+        )?;
+        if affected == 0 {
+            return Err(CoreError::NotFound(format!(
+                "Projet introuvable : {project_id}"
+            )));
+        }
+        self.get_project(project_id)?
+            .ok_or_else(|| CoreError::NotFound(format!("Projet introuvable : {project_id}")))
+    }
+
+    /// Supprime définitivement un projet et toutes ses données liées (sessions, artefacts,
+    /// tâches et journaux d'outils via `ON DELETE CASCADE`).
+    ///
+    /// # Errors
+    /// Retourne [`CoreError::NotFound`] si le projet n'existe pas.
+    pub fn delete_project(&self, project_id: &str) -> CoreResult<()> {
+        let affected = self
+            .conn
+            .execute("DELETE FROM projects WHERE id = ?1", params![project_id])?;
+        if affected == 0 {
+            return Err(CoreError::NotFound(format!(
+                "Projet introuvable : {project_id}"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Persiste atomiquement une itération (raffinement) sur un projet existant :
+    /// met à jour le projet, crée une nouvelle session, incrémente la version de chaque artefact
+    /// (préservant l'historique v1, v2, …), rafraîchit les tâches Agile et journalise les agents.
+    ///
+    /// # Errors
+    /// Retourne [`CoreError::NotFound`] si `project_id` est inconnu ou une erreur SQLite.
+    pub fn save_refinement_analysis(
+        &mut self,
+        project_id: &str,
+        data: &FullAnalysisPersist<'_>,
+    ) -> CoreResult<String> {
+        let tx = self.conn.transaction()?;
+        let now = Utc::now().to_rfc3339();
+        let updated = tx.execute(
+            "UPDATE projects
+             SET name = ?1, summary = ?2, domain = ?3, budget_min_fcfa = ?4, budget_max_fcfa = ?5, updated_at = ?6
+             WHERE id = ?7",
+            params![
+                data.name,
+                data.summary,
+                data.domain,
+                data.budget_min_fcfa as i64,
+                data.budget_max_fcfa as i64,
+                now,
+                project_id
+            ],
+        )?;
+        if updated == 0 {
+            return Err(CoreError::NotFound(format!(
+                "Projet introuvable : {project_id}"
+            )));
+        }
+
+        let session_id = Uuid::new_v4().to_string();
+        tx.execute(
+            "INSERT INTO sessions (id, project_id, title, provider, status, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                session_id,
+                project_id,
+                format!("Itération — {}", data.name),
+                data.provider,
+                "completed",
+                now
+            ],
+        )?;
+
+        tx.execute(
+            "INSERT INTO messages (id, session_id, role, agent_name, content, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                Uuid::new_v4().to_string(),
+                session_id,
+                "user",
+                "",
+                data.user_need,
+                now
+            ],
+        )?;
+        tx.execute(
+            "INSERT INTO messages (id, session_id, role, agent_name, content, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                Uuid::new_v4().to_string(),
+                session_id,
+                "assistant",
+                "Architecte GL",
+                data.summary,
+                now
+            ],
+        )?;
+
+        let artifact_items = [
+            ("model_json", data.model_json),
+            ("sql_ddl", &data.artifacts.sql_ddl),
+            ("sql_seed", &data.artifacts.sql_seed),
+            ("merise_mcd_svg", &data.artifacts.merise_mcd_svg),
+            ("mermaid_class", &data.artifacts.mermaid_class),
+            ("mermaid_er", &data.artifacts.mermaid_er),
+            ("mermaid_sequence", &data.artifacts.mermaid_sequence),
+            ("mermaid_activity", &data.artifacts.mermaid_activity),
+            ("plantuml", &data.artifacts.plantuml),
+            ("staruml_mdj", &data.artifacts.staruml_mdj),
+        ];
+        let sql_valid_int = if data.sql_valid { 1 } else { 0 };
+        for (kind, content) in artifact_items {
+            let next_version: u32 = tx.query_row(
+                "SELECT COALESCE(MAX(version), 0) + 1 FROM artifacts WHERE project_id = ?1 AND kind = ?2",
+                params![project_id, kind],
+                |row| row.get(0),
+            )?;
+            tx.execute(
+                "INSERT INTO artifacts (id, project_id, version, kind, content, sql_valid, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    Uuid::new_v4().to_string(),
+                    project_id,
+                    next_version,
+                    kind,
+                    content,
+                    sql_valid_int,
+                    now
+                ],
+            )?;
+        }
+
+        tx.execute(
+            "DELETE FROM sprints_tasks WHERE project_id = ?1",
+            params![project_id],
+        )?;
+        for sprint in data.sprints {
+            for task in &sprint.tasks {
+                tx.execute(
+                    "INSERT INTO sprints_tasks (id, project_id, sprint_num, title, user_story, priority, hours, role)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        Uuid::new_v4().to_string(),
+                        project_id,
+                        sprint.number,
+                        task.title,
+                        task.user_story,
+                        task.priority.as_str(),
+                        task.hours,
+                        task.role
+                    ],
+                )?;
+            }
+        }
+
+        for log in data.step_logs {
+            tx.execute(
+                "INSERT INTO tool_logs (id, session_id, agent, tool, status, duration_ms, detail, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    Uuid::new_v4().to_string(),
+                    session_id,
+                    log.agent,
+                    log.tool,
+                    log.status,
+                    log.duration_ms as i64,
+                    log.detail,
+                    now
+                ],
+            )?;
+        }
+
+        tx.commit()?;
+        Ok(session_id)
+    }
 }
 
 #[cfg(test)]
@@ -894,5 +1087,110 @@ mod tests {
         assert_eq!(store.get_artifacts(&project_id).expect("arts").len(), 10);
         assert_eq!(store.list_tasks(&project_id).expect("tasks").len(), 1);
         assert_eq!(store.get_tool_logs(&session_id).expect("logs").len(), 1);
+    }
+
+    #[test]
+    fn renames_refines_versions_and_deletes_project_with_cascade() {
+        let mut store = LocalStore::open_in_memory().expect("db");
+        let artifacts = GeneratedArtifacts {
+            sql_ddl: "CREATE TABLE t (id INTEGER PRIMARY KEY);".to_string(),
+            sql_seed: String::new(),
+            merise_mcd_svg: "<svg/>".to_string(),
+            mermaid_class: "classDiagram".to_string(),
+            mermaid_er: "erDiagram".to_string(),
+            mermaid_sequence: "sequenceDiagram".to_string(),
+            mermaid_activity: "flowchart TD".to_string(),
+            plantuml: "@startuml\n@enduml".to_string(),
+            staruml_mdj: "{}".to_string(),
+        };
+        let sprints = vec![Sprint {
+            number: 1,
+            goal: "V1".to_string(),
+            tasks: vec![SprintTask {
+                title: "Init".to_string(),
+                user_story: "Story".to_string(),
+                priority: Priority::P0,
+                hours: 4,
+                role: "Backend".to_string(),
+                acceptance_criteria: vec![],
+            }],
+        }];
+        let logs = vec![AgentStepLog {
+            agent: "Orchestrateur".to_string(),
+            tool: "scope_guard".to_string(),
+            status: "ok".to_string(),
+            duration_ms: 10,
+            detail: "OK".to_string(),
+        }];
+
+        let (project_id, _) = store
+            .save_full_analysis(&FullAnalysisPersist {
+                name: "InitialSN",
+                summary: "V1",
+                domain: "GL",
+                budget_min_fcfa: 100_000,
+                budget_max_fcfa: 150_000,
+                provider: "Mock",
+                user_need: "Besoin V1",
+                model_json: r#"{"v":1}"#,
+                artifacts: &artifacts,
+                sql_valid: true,
+                sprints: &sprints,
+                step_logs: &logs,
+            })
+            .expect("initial save");
+
+        let renamed = store
+            .rename_project(&project_id, "  SunuMarket Pro  ")
+            .expect("rename");
+        assert_eq!(renamed.name, "SunuMarket Pro");
+        assert!(store.rename_project(&project_id, "   ").is_err());
+
+        let refined_session = store
+            .save_refinement_analysis(
+                &project_id,
+                &FullAnalysisPersist {
+                    name: "SunuMarket Pro",
+                    summary: "V2 avec Livreur",
+                    domain: "E-commerce",
+                    budget_min_fcfa: 200_000,
+                    budget_max_fcfa: 300_000,
+                    provider: "Mock",
+                    user_need: "Ajoute une table Livreur",
+                    model_json: r#"{"v":2}"#,
+                    artifacts: &artifacts,
+                    sql_valid: true,
+                    sprints: &sprints,
+                    step_logs: &logs,
+                },
+            )
+            .expect("refinement save");
+
+        assert_eq!(store.list_sessions(&project_id).expect("sessions").len(), 2);
+        assert_eq!(
+            store
+                .get_latest_session(&project_id)
+                .expect("latest")
+                .expect("some")
+                .id,
+            refined_session
+        );
+        // 10 artefacts v1 + 10 artefacts v2 = 20 artefacts versionnés
+        let all_arts = store.get_artifacts(&project_id).expect("arts");
+        assert_eq!(all_arts.len(), 20);
+        let latest_model = all_arts
+            .iter()
+            .find(|a| a.kind == "model_json")
+            .expect("model_json");
+        assert_eq!(latest_model.version, 2);
+        assert_eq!(latest_model.content, r#"{"v":2}"#);
+
+        store.delete_project(&project_id).expect("delete");
+        assert!(store.get_project(&project_id).expect("gone").is_none());
+        assert!(store.get_artifacts(&project_id).expect("empty").is_empty());
+        assert!(matches!(
+            store.delete_project(&project_id),
+            Err(CoreError::NotFound(_))
+        ));
     }
 }
