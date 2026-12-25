@@ -14,7 +14,7 @@ export default async function HomePage() {
     <>
       <HeroSection release={release} />
 
-      <section id="atelier" className="bg-white pb-16 sm:pb-24">
+      <section id="atelier" className="bg-[var(--bg)] pb-16 sm:pb-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-8">
           <ArchitectureShowcase dossier={SAMPLE_DOSSIER} />
         </div>

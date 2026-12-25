@@ -51,7 +51,7 @@ export function DownloadMatrix({ release }: DownloadMatrixProps) {
         </a>
       </article>
 
-      <article className="flex flex-col justify-between gap-6 rounded-2xl border border-[var(--border)] bg-white p-6 sm:p-8 md:flex-row md:items-center">
+      <article className="flex flex-col justify-between gap-6 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 sm:p-8 md:flex-row md:items-center">
         <div className="max-w-2xl">
           <div className="flex items-center gap-2.5">
             <Code2 className="h-5 w-5 text-[var(--ink)]" strokeWidth={1.6} />
@@ -81,7 +81,7 @@ export function DownloadMatrix({ release }: DownloadMatrixProps) {
         </a>
       </article>
 
-      <article className="rounded-2xl border border-[var(--border)] bg-white p-6 sm:p-8">
+      <article className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 sm:p-8">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2.5">
@@ -101,21 +101,21 @@ export function DownloadMatrix({ release }: DownloadMatrixProps) {
             href={release.releaseUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-white px-4 text-xs font-medium text-[var(--ink)] transition-[transform,background-color] duration-150 ease-out hover:bg-[var(--bg-pill)] active:scale-[0.97]"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 text-xs font-medium text-[var(--ink)] transition-[transform,background-color] duration-150 ease-out hover:bg-[var(--bg-pill)] active:scale-[0.97]"
           >
             <span>Notes de version</span>
             <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.6} />
           </a>
         </div>
 
-        <div className="mt-5 overflow-hidden rounded-xl border border-[var(--border)] bg-[#f7f8fa] text-[var(--ink)]">
-          <div className="flex items-center justify-between border-b border-[var(--border)] bg-white px-4 py-2.5">
+        <div className="mt-5 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-code)] text-[var(--ink-code)]">
+          <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg-chrome)] px-4 py-2.5">
             <span className="font-mono text-[11px] text-[var(--ink-muted)]">
               mcp_config.json
             </span>
             <CopyButton value={MCP_SNIPPET} />
           </div>
-          <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-[#1d222b]">
+          <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-[var(--ink-code)]">
             {MCP_SNIPPET}
           </pre>
         </div>

@@ -31,7 +31,7 @@ const PIPELINE_AGENTS = [
 
 export function AgentPipelineSection() {
   return (
-    <section id="architecture" className="bg-white py-20 sm:py-28">
+    <section id="architecture" className="bg-[var(--bg)] py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
         <div className="max-w-2xl">
           <p className="text-sm font-medium text-[var(--accent)]">

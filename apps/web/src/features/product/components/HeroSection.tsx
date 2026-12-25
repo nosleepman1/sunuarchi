@@ -13,7 +13,7 @@ export function HeroSection({ release }: HeroSectionProps) {
     release.windowsInstaller?.downloadUrl ?? release.releaseUrl;
 
   return (
-    <section className="relative overflow-hidden bg-white">
+    <section className="relative overflow-hidden bg-[var(--bg)]">
       <div
         aria-hidden="true"
         className="hero-dot-field pointer-events-none absolute inset-x-0 top-0 h-[440px]"

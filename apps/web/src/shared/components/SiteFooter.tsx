@@ -4,7 +4,7 @@ import { SunuArchiMark } from "@/shared/components/SunuArchiMark";
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-[var(--border)] bg-white">
+    <footer className="border-t border-[var(--border)] bg-[var(--bg)]">
       <div className="mx-auto max-w-6xl px-5 py-14 sm:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           <div className="md:col-span-5">

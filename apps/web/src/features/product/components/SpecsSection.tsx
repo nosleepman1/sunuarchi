@@ -26,7 +26,7 @@ const CAPABILITIES = [
 
 export function SpecsSection() {
   return (
-    <section className="bg-white py-20 sm:py-28">
+    <section className="bg-[var(--bg)] py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
           <div className="lg:col-span-5">
@@ -79,7 +79,7 @@ export function SpecsSection() {
             </Link>
             <Link
               href="/docs/"
-              className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-white px-5 text-sm font-medium text-[var(--ink)] transition-[transform,background-color] duration-150 ease-out hover:bg-[var(--bg-pill)] active:scale-[0.97]"
+              className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-5 text-sm font-medium text-[var(--ink)] transition-[transform,background-color] duration-150 ease-out hover:bg-[var(--bg-pill)] active:scale-[0.97]"
             >
               <span>Guide de démarrage</span>
               <ArrowRight className="h-4 w-4" strokeWidth={1.6} />

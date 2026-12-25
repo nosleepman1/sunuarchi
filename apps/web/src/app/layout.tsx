@@ -30,6 +30,8 @@ const codeMono = JetBrains_Mono({
   display: "swap",
 });
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("sunuarchi_web_theme");if(t==="dark"||t==="light"){document.documentElement.dataset.theme=t;}else if(window.matchMedia("(prefers-color-scheme: dark)").matches){document.documentElement.dataset.theme="dark";}else{document.documentElement.dataset.theme="light";}}catch(e){document.documentElement.dataset.theme="light";}})();`;
+
 export const metadata: Metadata = {
   title: {
     default: "SunuArchi — L'atelier multi-agents d'architecture logicielle",
@@ -66,12 +68,16 @@ export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html
       lang="fr"
+      suppressHydrationWarning
       className={`${displaySans.variable} ${bodySans.variable} ${codeMono.variable}`}
     >
-      <body className="min-h-screen bg-[var(--bg)] text-[var(--ink)] antialiased selection:bg-[var(--ink)] selection:text-white">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-[var(--bg)] text-[var(--ink)] antialiased selection:bg-[var(--btn-primary-bg)] selection:text-[var(--btn-primary-ink)]">
         <a
           href="#contenu-principal"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-[var(--btn-primary-bg)] focus:px-4 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-[var(--btn-primary-bg)] focus:px-4 focus:py-2 focus:text-xs focus:font-medium focus:text-[var(--btn-primary-ink)]"
         >
           Aller au contenu principal
         </a>

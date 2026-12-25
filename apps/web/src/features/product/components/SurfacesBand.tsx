@@ -59,7 +59,7 @@ export function SurfacesBand() {
 
           <Link
             href="/download/"
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-white px-5 text-xs font-medium text-[var(--ink)] transition-[transform,background-color] duration-150 ease-out hover:bg-[var(--bg-pill)] active:scale-[0.97]"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-5 text-xs font-medium text-[var(--ink)] transition-[transform,background-color] duration-150 ease-out hover:bg-[var(--bg-pill)] active:scale-[0.97]"
           >
             <span>Voir les téléchargements</span>
             <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -72,7 +72,7 @@ export function SurfacesBand() {
             return (
               <article
                 key={surface.title}
-                className="flex flex-col justify-between rounded-2xl border border-[var(--border)] bg-white p-6 shadow-[0_1px_3px_rgba(17,18,20,0.03)]"
+                className="flex flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
               >
                 <div>
                   <Icon

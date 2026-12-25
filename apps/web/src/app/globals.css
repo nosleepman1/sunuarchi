@@ -1,38 +1,112 @@
 @import "tailwindcss";
 
-:root {
-  /* Flagship Calm-Visibility Light Canvas (Antigravity-inspired) */
+:root,
+[data-theme="light"] {
+  /* Light Tonal Elevation System */
   --bg: #ffffff;
+  --bg-header: rgba(255, 255, 255, 0.86);
   --bg-subtle: #f5f6f8;
   --bg-elevated: #ffffff;
+  --bg-chrome: #fafbfc;
+  --bg-rail: #f8f9fb;
+  --bg-code: #f7f8fa;
   --bg-pill: #f1f3f5;
   --bg-pill-hover: #e5e8ec;
-  --bg-ink: #111214;
-  --bg-ink-elevated: #181a1f;
 
-  /* Ink Hierarchy (WCAG 2.2 AA+ calibrated) */
+  /* Ink Hierarchy (WCAG 2.2 AA+) */
   --ink: #111214;
   --ink-secondary: #454952;
   --ink-muted: #5f6570;
-  --ink-on-dark: #f7f8fa;
-  --ink-on-dark-muted: #a0a6b1;
+  --ink-code: #1d222b;
 
-  /* Crisp Neutral Hairlines */
+  /* Crisp Hairlines */
   --border: rgba(17, 18, 20, 0.08);
   --border-strong: rgba(17, 18, 20, 0.14);
-  --border-dark: rgba(255, 255, 255, 0.1);
+  --window-dot: #d8dce3;
 
-  /* Signature Action & Restrained Focal Accent */
+  /* Primary Pill CTA & Focal Accent */
   --btn-primary-bg: #111214;
   --btn-primary-hover: #262930;
   --btn-primary-ink: #ffffff;
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
-  --accent-tint: #eff4ff;
 
   /* Semantic Status */
   --ok: #15803d;
-  --ok-on-dark: #34d399;
+  --ok-bg: #ecfdf5;
+  --ok-border: #a7f3d0;
+
+  /* Atmospheric Hero Dots */
+  --hero-dot: rgba(37, 99, 235, 0.16);
+
+  /* Merise SVG Diagram Surface Tokens */
+  --svg-canvas: #fbfcfd;
+  --svg-card: #ffffff;
+  --svg-header: #f1f5f9;
+  --svg-border: #cbd5e1;
+  --svg-line: #334155;
+  --svg-ink: #0f172a;
+  --svg-muted: #475569;
+  --svg-assoc-bg: #eff4ff;
+  --svg-assoc-border: #93b4fa;
+  --svg-assoc-divider: #bfdbfe;
+  --svg-assoc-ink: #1d4ed8;
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  /* Soft Elevated Graphite Dark System (never harsh pitch-black) */
+  --bg: #1b1e24;
+  --bg-header: rgba(27, 30, 36, 0.86);
+  --bg-subtle: #22262e;
+  --bg-elevated: #262b34;
+  --bg-chrome: #21252d;
+  --bg-rail: #1f232b;
+  --bg-code: #1e222a;
+  --bg-pill: #2c323d;
+  --bg-pill-hover: #353c49;
+
+  /* Soft Off-White Ink (zero halation, WCAG 2.2 AA+) */
+  --ink: #edf0f5;
+  --ink-secondary: #b8c0cc;
+  --ink-muted: #929ba8;
+  --ink-code: #dce2ec;
+
+  /* Soft Translucent Hairlines */
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --window-dot: #3d4452;
+
+  /* Primary Pill CTA & Focal Accent */
+  --btn-primary-bg: #eef1f6;
+  --btn-primary-hover: #ffffff;
+  --btn-primary-ink: #171a20;
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+
+  /* Semantic Status */
+  --ok: #34d399;
+  --ok-bg: rgba(52, 211, 153, 0.12);
+  --ok-border: rgba(52, 211, 153, 0.28);
+
+  /* Atmospheric Hero Dots */
+  --hero-dot: rgba(96, 165, 250, 0.2);
+
+  /* Merise SVG Diagram Soft Graphite Tokens */
+  --svg-canvas: #1e222a;
+  --svg-card: #262b34;
+  --svg-header: #2e3440;
+  --svg-border: #3d4554;
+  --svg-line: #7a8599;
+  --svg-ink: #edf0f5;
+  --svg-muted: #aeb7c6;
+  --svg-assoc-bg: rgba(96, 165, 250, 0.14);
+  --svg-assoc-border: rgba(96, 165, 250, 0.5);
+  --svg-assoc-divider: rgba(96, 165, 250, 0.28);
+  --svg-assoc-ink: #93c5fd;
+
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -54,6 +128,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  transition: background-color 180ms ease-out, color 180ms ease-out;
 }
 
 h1,
@@ -71,14 +146,14 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle architectural atmospheric dot field for Hero only */
 .hero-dot-field {
-  background-image: radial-gradient(
-    rgba(37, 99, 235, 0.16) 1.25px,
-    transparent 1.25px
-  );
+  background-image: radial-gradient(var(--hero-dot) 1.25px, transparent 1.25px);
   background-size: 28px 28px;
-  mask-image: radial-gradient(ellipse 68% 58% at 50% 35%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(
+    ellipse 68% 58% at 50% 35%,
+    #000 35%,
+    transparent 100%
+  );
 }
 
 :focus-visible {
