@@ -307,22 +307,24 @@ export function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Ultra-slim Antigravity Top Chrome Bar */}
-        <header className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-app)] px-3">
+        {/* Calm 44px Antigravity / Linear Window Top Bar */}
+        <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-app)] px-3.5">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setSidebarOpen((v) => !v)}
               aria-label="Afficher ou masquer la barre latérale"
               title="Sessions"
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
             >
               <PanelLeft className="h-4 w-4" />
             </button>
 
-            <div className="flex min-w-0 items-center gap-1.5 text-xs">
-              <SunuArchiMark />
-              <span className="font-semibold text-[var(--ink)]">SunuArchi</span>
+            <div className="flex min-w-0 items-center gap-2 text-[13px]">
+              <SunuArchiMark size={16} />
+              <span className="font-display font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                SunuArchi
+              </span>
               {bundle && (
                 <>
                   <span className="text-[var(--ink-faint)]">/</span>
@@ -334,12 +336,12 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             {hasArtifacts && !artifactPaneOpen && (
               <button
                 type="button"
                 onClick={() => setArtifactPaneOpen(true)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)]"
               >
                 <PanelRightOpen className="h-3.5 w-3.5" />
                 <span>Artefacts</span>
@@ -355,7 +357,7 @@ export function App() {
                   : "Passer en mode sombre"
               }
               title={theme === "dark" ? "Mode clair" : "Mode sombre"}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)]/70 text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
             >
               {theme === "dark" ? (
                 <Sun className="h-3.5 w-3.5" />
@@ -369,7 +371,7 @@ export function App() {
               onClick={() => setIsSettingsOpen(true)}
               aria-label="Paramètres et clés API"
               title="Paramètres & Clés API"
-              className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-subtle)]/70 px-2.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
@@ -395,19 +397,26 @@ export function App() {
               }`}
             >
               {isFreshWelcome ? (
-                /* Antigravity Centered Start Canvas */
-                <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-8">
-                  <div className="w-full max-w-[640px]">
-                    <div className="mb-6 flex flex-col items-center text-center">
-                      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--bg-subtle)]">
-                        <SunuArchiMark size={20} />
+                /* Flagship Antigravity Centered Start Canvas */
+                <div className="relative flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10">
+                  <div
+                    aria-hidden="true"
+                    className="welcome-dot-field pointer-events-none absolute inset-0"
+                  />
+                  <div className="relative w-full max-w-[680px]">
+                    <div className="mb-7 flex flex-col items-center text-center">
+                      <div
+                        className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]"
+                        style={{ boxShadow: "var(--shadow-card)" }}
+                      >
+                        <SunuArchiMark size={22} />
                       </div>
-                      <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">
-                        Que voulez-vous architecturer ?
+                      <h1 className="font-display text-[28px] font-semibold tracking-[-0.035em] text-[var(--ink)] sm:text-[32px]">
+                        Que souhaitez-vous architecturer ?
                       </h1>
-                      <p className="mt-1.5 text-[13px] text-[var(--ink-muted)]">
-                        Merise · UML · SQLite validé · Sprints &amp; FCFA ·
-                        Connecteurs — propulsé par 4 agents Rust.
+                      <p className="mt-2 max-w-md text-[13.5px] leading-relaxed text-[var(--ink-muted)]">
+                        Merise MCD · UML · SQLite validé en sandbox · Sprints &amp;
+                        connecteurs — propulsé par 4 agents Rust.
                       </p>
                     </div>
 
@@ -421,16 +430,24 @@ export function App() {
                       onSelectProvider={setSelectedProvider}
                     />
 
-                    {/* Subtle inline scenario chips under centered composer */}
-                    <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+                    {/* Refined 3-Column Scenario Starter Cards */}
+                    <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                       {SCENARIO_PRESETS.map((preset) => (
                         <button
                           key={preset.label}
                           type="button"
                           onClick={() => setNeed(preset.prompt)}
-                          className="rounded-full border border-[var(--border)] bg-[var(--bg-subtle)]/60 px-3 py-1.5 text-xs text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                          className="group rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]/85 p-3.5 text-left transition-[transform,border-color,background-color] duration-150 ease-out hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] active:scale-[0.98]"
                         >
-                          {preset.label}
+                          <span className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--accent)]">
+                            {preset.tag}
+                          </span>
+                          <div className="mt-1 truncate text-xs font-semibold text-[var(--ink)]">
+                            {preset.label}
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--ink-faint)]">
+                            {preset.summary}
+                          </p>
                         </button>
                       ))}
                     </div>
@@ -747,9 +764,9 @@ function ArtifactTabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+      className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors ${
         active
-          ? "bg-[var(--bg-hover)] text-[var(--ink)]"
+          ? "bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)]"
           : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
       }`}
     >
@@ -780,10 +797,10 @@ function ArtifactLinkCard({
     <button
       type="button"
       onClick={onClick}
-      className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
+      className={`flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-[transform,border-color,background-color] duration-150 active:scale-[0.98] ${
         active
-          ? "border-[var(--border-strong)] bg-[var(--bg-hover)]"
-          : "border-[var(--border)] bg-[var(--bg-subtle)]/65 hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
+          ? "border-[var(--accent-border)] bg-[var(--accent-soft)]"
+          : "border-[var(--border)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
       }`}
     >
       <span

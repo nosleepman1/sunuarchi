@@ -3,23 +3,25 @@
 @layer base {
   :root,
   [data-theme="light"] {
+    /* Flagship Calm-Visibility Light Tonal System (matched to sunuarchi.vercel.app) */
     --bg-app: #ffffff;
-    --bg-sidebar: #f7f7f8;
-    --bg-panel: #ffffff;
-    --bg-subtle: #f4f4f5;
-    --bg-hover: #ebebee;
-    --bg-elevated: #f7f7f8;
-    --border: rgba(0, 0, 0, 0.08);
-    --border-strong: rgba(0, 0, 0, 0.14);
-    --ink: #111113;
-    --ink-muted: #52525b;
-    --ink-faint: #5f5f68;
-    --btn-solid-bg: #141416;
+    --bg-sidebar: #f7f8fa;
+    --bg-panel: #fafbfc;
+    --bg-subtle: #f3f4f6;
+    --bg-hover: #eaedf1;
+    --bg-elevated: #ffffff;
+    --bg-code: #f7f8fa;
+    --border: rgba(17, 18, 20, 0.08);
+    --border-strong: rgba(17, 18, 20, 0.14);
+    --ink: #111214;
+    --ink-muted: #4b505a;
+    --ink-faint: #626873;
+    --btn-solid-bg: #111214;
     --btn-solid-fg: #ffffff;
-    --btn-solid-hover: #27272a;
-    --accent: #2563eb;
-    --accent-soft: rgba(37, 99, 235, 0.08);
-    --accent-border: rgba(37, 99, 235, 0.24);
+    --btn-solid-hover: #262930;
+    --accent: #4f46e5;
+    --accent-soft: rgba(79, 70, 229, 0.09);
+    --accent-border: rgba(79, 70, 229, 0.28);
     --ok: #15803d;
     --ok-soft: rgba(21, 128, 61, 0.08);
     --ok-border: rgba(21, 128, 61, 0.22);
@@ -29,39 +31,47 @@
     --err: #b91c1c;
     --err-soft: rgba(185, 28, 28, 0.07);
     --err-border: rgba(185, 28, 28, 0.22);
-    --shadow-composer: 0 2px 12px -2px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.04);
-    --shadow-modal: 0 24px 64px -16px rgba(0, 0, 0, 0.18);
+    --welcome-dot: rgba(79, 70, 229, 0.14);
+    --shadow-composer: 0 6px 24px -8px rgba(17, 18, 20, 0.08),
+      0 1px 2px rgba(17, 18, 20, 0.04);
+    --shadow-card: 0 1px 2px rgba(17, 18, 20, 0.04);
+    --shadow-modal: 0 24px 64px -16px rgba(17, 18, 20, 0.18);
     color-scheme: light;
   }
 
   [data-theme="dark"] {
-    --bg-app: #141415;
-    --bg-sidebar: #111112;
-    --bg-panel: #18181a;
-    --bg-subtle: #1f1f22;
-    --bg-hover: #27272a;
-    --bg-elevated: #1e1e20;
-    --border: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.14);
-    --ink: #ececee;
-    --ink-muted: #a1a1aa;
-    --ink-faint: #94949e;
-    --btn-solid-bg: #ececee;
-    --btn-solid-fg: #111112;
+    /* Researched Linear / Cursor / Antigravity Neutral Carbon Dark System */
+    --bg-app: #141416;
+    --bg-sidebar: #111113;
+    --bg-panel: #17171a;
+    --bg-subtle: #1e1e22;
+    --bg-hover: #26262c;
+    --bg-elevated: #1b1b1f;
+    --bg-code: #121215;
+    --border: rgba(255, 255, 255, 0.075);
+    --border-strong: rgba(255, 255, 255, 0.13);
+    --ink: #f4f4f6;
+    --ink-muted: #b0b0ba;
+    --ink-faint: #8c8c96;
+    --btn-solid-bg: #f4f4f6;
+    --btn-solid-fg: #111113;
     --btn-solid-hover: #ffffff;
-    --accent: #60a5fa;
-    --accent-soft: rgba(96, 165, 250, 0.1);
-    --accent-border: rgba(96, 165, 250, 0.25);
+    --accent: #7c86ff;
+    --accent-soft: rgba(124, 134, 255, 0.11);
+    --accent-border: rgba(124, 134, 255, 0.32);
     --ok: #34d399;
     --ok-soft: rgba(52, 211, 153, 0.1);
-    --ok-border: rgba(52, 211, 153, 0.22);
+    --ok-border: rgba(52, 211, 153, 0.24);
     --warn: #fbbf24;
     --warn-soft: rgba(251, 191, 36, 0.1);
-    --warn-border: rgba(251, 191, 36, 0.22);
+    --warn-border: rgba(251, 191, 36, 0.24);
     --err: #f87171;
     --err-soft: rgba(248, 113, 113, 0.1);
-    --err-border: rgba(248, 113, 113, 0.24);
-    --shadow-composer: 0 8px 28px -8px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+    --err-border: rgba(248, 113, 113, 0.25);
+    --welcome-dot: rgba(124, 134, 255, 0.16);
+    --shadow-composer: 0 12px 36px -12px rgba(0, 0, 0, 0.6),
+      0 1px 0 rgba(255, 255, 255, 0.04) inset;
+    --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
     --shadow-modal: 0 28px 72px -12px rgba(0, 0, 0, 0.72);
     color-scheme: dark;
   }
@@ -69,24 +79,29 @@
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   body {
-    font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: "DM Sans Variable", "DM Sans", "Segoe UI Variable Text", system-ui, -apple-system, sans-serif;
     background-color: var(--bg-app);
     color: var(--ink);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     overflow: hidden;
   }
 
-  h1, h2, h3, h4 {
-    font-family: "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-    letter-spacing: -0.02em;
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Segoe UI Variable Display", system-ui, sans-serif;
+    letter-spacing: -0.025em;
     text-wrap: balance;
   }
 
-  code, pre {
-    font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  code,
+  pre,
+  .font-mono {
+    font-family: "JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   }
 
   ::selection {
@@ -95,11 +110,25 @@
   }
 }
 
+.font-display {
+  font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Scrollbars quasi invisibles style Antigravity */
+.welcome-dot-field {
+  background-image: radial-gradient(var(--welcome-dot) 1.2px, transparent 1.2px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(
+    ellipse 62% 54% at 50% 42%,
+    #000 30%,
+    transparent 100%
+  );
+}
+
+/* Quasi-invisible scrollbars (Antigravity / Linear style) */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
@@ -122,7 +151,7 @@
 @keyframes fadeSlideIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;

@@ -139,9 +139,9 @@ export function DiagramsView({ bundle, requestedTab }: DiagramsViewProps) {
                 setActive(tab.id);
                 setZoom(100);
               }}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                 active === tab.id
-                  ? "bg-[var(--bg-hover)] text-[var(--ink)]"
+                  ? "bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)]"
                   : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
               }`}
             >
@@ -188,7 +188,7 @@ export function DiagramsView({ bundle, requestedTab }: DiagramsViewProps) {
           <button
             type="button"
             onClick={() => void handleCopy()}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
           >
             {copied ? (
               <>
@@ -204,7 +204,7 @@ export function DiagramsView({ bundle, requestedTab }: DiagramsViewProps) {
           <button
             type="button"
             onClick={handleDownload}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 font-mono text-[11px] text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 font-mono text-[11px] text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
           >
             <Download className="h-3.5 w-3.5" /> .{currentMeta.ext}
           </button>
@@ -213,7 +213,7 @@ export function DiagramsView({ bundle, requestedTab }: DiagramsViewProps) {
             type="button"
             onClick={() => openPrintableArchitectureDossier(bundle)}
             title="Ouvrir le dossier d'architecture complet prêt à imprimer / enregistrer en PDF"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] active:scale-[0.97]"
+            className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[var(--btn-solid-bg)] px-3 text-xs font-medium text-[var(--btn-solid-fg)] transition-[transform,background-color] duration-150 hover:bg-[var(--btn-solid-hover)] active:scale-[0.97]"
           >
             <FileText className="h-3.5 w-3.5" /> Dossier PDF
           </button>
@@ -262,8 +262,8 @@ export function DiagramsView({ bundle, requestedTab }: DiagramsViewProps) {
               </code>
             </div>
           )}
-          <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]">
-            <div className="flex items-center justify-between border-b border-[var(--border)] px-3.5 py-1.5 font-mono text-[10px] text-[var(--ink-faint)]">
+          <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-code)]">
+            <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg-subtle)]/50 px-4 py-2 font-mono text-[10.5px] text-[var(--ink-faint)]">
               <span>
                 {bundle.model.name.toLowerCase().replace(/\s+/g, "_")}.
                 {currentMeta.ext}

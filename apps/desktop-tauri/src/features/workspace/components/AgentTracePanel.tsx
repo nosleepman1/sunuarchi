@@ -40,37 +40,41 @@ export function AgentTracePanel({
 
   return (
     <div className="space-y-3">
-      {/* Antigravity-style Quiet Collapsible Thought/Tool Progress Row */}
-      <div>
+      {/* Refined Collapsible Agent Pipeline Trace */}
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]/45 p-2.5">
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+          className="flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-0.5 text-left text-xs font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
         >
-          {isLoading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--ink-muted)]" />
-          ) : expanded ? (
-            <ChevronDown className="h-3.5 w-3.5 text-[var(--ink-faint)]" />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5 text-[var(--ink-faint)]" />
-          )}
-          <span>
-            {isLoading
-              ? "Exécution des 4 agents…"
-              : `${logs.length} étapes d'agents terminées`}
+          <span className="inline-flex min-w-0 items-center gap-2">
+            {isLoading ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)]" />
+            ) : expanded ? (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--ink-faint)]" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-faint)]" />
+            )}
+            <span className="truncate text-[var(--ink)]">
+              {isLoading
+                ? "Exécution des 4 agents…"
+                : `${logs.length} étapes vérifiées`}
+            </span>
+            {providerUsed && !isLoading && (
+              <span className="truncate font-mono text-[10.5px] text-[var(--ink-faint)]">
+                · {providerUsed}
+              </span>
+            )}
           </span>
-          {providerUsed && !isLoading && (
-            <span className="text-[var(--ink-faint)]">· {providerUsed}</span>
-          )}
           {totalMs > 0 && !isLoading && (
-            <span className="font-mono text-[11px] text-[var(--ink-faint)] tabular-nums">
-              · {(totalMs / 1000).toFixed(1)}s
+            <span className="shrink-0 font-mono text-[10.5px] text-[var(--ink-faint)] tabular-nums">
+              {(totalMs / 1000).toFixed(1)} s
             </span>
           )}
         </button>
 
         {(expanded || isLoading) && (
-          <div className="mt-2 ml-2.5 border-l border-[var(--border)] pl-3.5">
+          <div className="mt-2.5 ml-2 border-l border-[var(--border-strong)] pl-3.5">
             {isLoading ? (
               <ul className="space-y-2 py-0.5">
                 {RUNNING_STAGES.map((stage) => (
