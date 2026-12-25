@@ -28,8 +28,8 @@
   --btn-primary-bg: #111214;
   --btn-primary-hover: #262930;
   --btn-primary-ink: #ffffff;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
 
   /* Semantic Status */
   --ok: #15803d;
@@ -37,7 +37,7 @@
   --ok-border: #a7f3d0;
 
   /* Atmospheric Hero Dots */
-  --hero-dot: rgba(37, 99, 235, 0.16);
+  --hero-dot: rgba(79, 70, 229, 0.15);
 
   /* Merise SVG Diagram Surface Tokens */
   --svg-canvas: #fbfcfd;
@@ -47,64 +47,65 @@
   --svg-line: #334155;
   --svg-ink: #0f172a;
   --svg-muted: #475569;
-  --svg-assoc-bg: #eff4ff;
-  --svg-assoc-border: #93b4fa;
-  --svg-assoc-divider: #bfdbfe;
-  --svg-assoc-ink: #1d4ed8;
+  --svg-assoc-bg: #eef2ff;
+  --svg-assoc-border: #a5b4fc;
+  --svg-assoc-divider: #c7d2fe;
+  --svg-assoc-ink: #4338ca;
 
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  /* Soft Elevated Graphite Dark System (never harsh pitch-black) */
-  --bg: #1b1e24;
-  --bg-header: rgba(27, 30, 36, 0.86);
-  --bg-subtle: #22262e;
-  --bg-elevated: #262b34;
-  --bg-chrome: #21252d;
-  --bg-rail: #1f232b;
-  --bg-code: #1e222a;
-  --bg-pill: #2c323d;
-  --bg-pill-hover: #353c49;
+  /* Researched Linear / Cursor / Antigravity Neutral Carbon Dark System
+     Zero pitch-black (#000) glare, zero washed-out blue-gray mud */
+  --bg: #141416;
+  --bg-header: rgba(20, 20, 22, 0.86);
+  --bg-subtle: #19191c;
+  --bg-elevated: #1e1e22;
+  --bg-chrome: #18181b;
+  --bg-rail: #161619;
+  --bg-code: #121215;
+  --bg-pill: #25252a;
+  --bg-pill-hover: #2e2e35;
 
-  /* Soft Off-White Ink (zero halation, WCAG 2.2 AA+) */
-  --ink: #edf0f5;
-  --ink-secondary: #b8c0cc;
-  --ink-muted: #929ba8;
-  --ink-code: #dce2ec;
+  /* Crisp Neutral Silver-White Ink Hierarchy (WCAG 2.2 AA+) */
+  --ink: #f4f4f6;
+  --ink-secondary: #b4b4bc;
+  --ink-muted: #8a8a94;
+  --ink-code: #e4e4e9;
 
-  /* Soft Translucent Hairlines */
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.15);
-  --window-dot: #3d4452;
+  /* Razor-Thin Neutral Hairlines */
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --window-dot: #34343b;
 
-  /* Primary Pill CTA & Focal Accent */
-  --btn-primary-bg: #eef1f6;
+  /* Signature Light Pill CTA & Linear Indigo Accent */
+  --btn-primary-bg: #f4f4f6;
   --btn-primary-hover: #ffffff;
-  --btn-primary-ink: #171a20;
-  --accent: #60a5fa;
-  --accent-hover: #93c5fd;
+  --btn-primary-ink: #111113;
+  --accent: #7c86ff;
+  --accent-hover: #9aa2ff;
 
   /* Semantic Status */
   --ok: #34d399;
-  --ok-bg: rgba(52, 211, 153, 0.12);
-  --ok-border: rgba(52, 211, 153, 0.28);
+  --ok-bg: rgba(52, 211, 153, 0.1);
+  --ok-border: rgba(52, 211, 153, 0.24);
 
   /* Atmospheric Hero Dots */
-  --hero-dot: rgba(96, 165, 250, 0.2);
+  --hero-dot: rgba(124, 134, 255, 0.18);
 
-  /* Merise SVG Diagram Soft Graphite Tokens */
-  --svg-canvas: #1e222a;
-  --svg-card: #262b34;
-  --svg-header: #2e3440;
-  --svg-border: #3d4554;
-  --svg-line: #7a8599;
-  --svg-ink: #edf0f5;
-  --svg-muted: #aeb7c6;
-  --svg-assoc-bg: rgba(96, 165, 250, 0.14);
-  --svg-assoc-border: rgba(96, 165, 250, 0.5);
-  --svg-assoc-divider: rgba(96, 165, 250, 0.28);
-  --svg-assoc-ink: #93c5fd;
+  /* Merise SVG Diagram Neutral Carbon Tokens */
+  --svg-canvas: #151518;
+  --svg-card: #1e1e22;
+  --svg-header: #25252b;
+  --svg-border: #32323a;
+  --svg-line: #6e6e7a;
+  --svg-ink: #f4f4f6;
+  --svg-muted: #a6a6b0;
+  --svg-assoc-bg: rgba(124, 134, 255, 0.12);
+  --svg-assoc-border: rgba(124, 134, 255, 0.45);
+  --svg-assoc-divider: rgba(124, 134, 255, 0.24);
+  --svg-assoc-ink: #a5adff;
 
   color-scheme: dark;
 }
