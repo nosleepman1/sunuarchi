@@ -6,9 +6,9 @@
 //! - [`state::DesktopState`] : contient [`sunuarchi_core::SunuArchiEngine`], la base SQLite
 //!   embarquée dans `%LOCALAPPDATA%` (en mode installé) ou le monorepo (en dev), le `.env` local
 //!   et le dossier d'export.
-//! - [`commands`] : commandes IPC modulaires (analyse multi-agents, projets/historique,
-//!   paramètres/clés API rechargés à chaud, synchronisation Trello/ClickUp/GitHub/Slack/Gmail,
-//!   export disque, vocal Whisper).
+//! - [`commands`] : commandes IPC modulaires (analyse multi-agents, itération multi-tours,
+//!   OAuth 1-clic GitHub/Trello, projets/historique, paramètres/clés API rechargés à chaud,
+//!   diagnostics LLM/Ollama, synchronisation externe, export disque, vocal Whisper).
 
 pub mod commands;
 pub mod state;
@@ -36,13 +36,22 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::analysis::analyze_need,
+            commands::analysis::refine_project,
+            commands::oauth::start_github_device_flow,
+            commands::oauth::poll_github_device_flow,
+            commands::oauth::list_github_repos,
+            commands::oauth::start_trello_local_oauth,
             commands::projects::get_providers,
             commands::projects::list_projects,
             commands::projects::get_project_artifacts,
             commands::projects::list_project_tasks,
             commands::projects::load_project_bundle,
+            commands::projects::rename_project,
+            commands::projects::delete_project,
             commands::settings::get_api_settings,
             commands::settings::save_api_settings,
+            commands::settings::test_llm_provider,
+            commands::settings::check_ollama_local,
             commands::sync::get_connectors_status,
             commands::sync::sync_connectors,
             commands::sync::export_artifacts_to_disk,
