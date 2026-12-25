@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -16,8 +16,9 @@ use serde_json::{json, Value};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use sunuarchi_core::{
-    connectors_status, execute_sync, transcribe_audio_bytes, AnalysisBundle, CoreError, LocalStore,
-    MultiLlmRouter, PromptLoader, ProviderKind, SunuArchiEngine, SyncRequest, MAX_AUDIO_BYTES,
+    check_ollama_status, connectors_status, execute_sync, test_provider_connection,
+    transcribe_audio_bytes, AnalysisBundle, CoreError, LocalStore, MultiLlmRouter, OllamaStatus,
+    PromptLoader, ProviderKind, ProviderTestResult, SunuArchiEngine, SyncRequest, MAX_AUDIO_BYTES,
 };
 
 /// Limite de corps HTTP pour `/transcribe` afin d'accepter 15 Mio encodés en Base64 (~20 Mio + JSON).
@@ -40,6 +41,22 @@ struct AppState {
 struct AnalyzePayload {
     need: String,
     preferred_provider: Option<ProviderKind>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RefinePayload {
+    instruction: String,
+    preferred_provider: Option<ProviderKind>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RenamePayload {
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ProviderTestPayload {
+    kind: ProviderKind,
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,7 +125,13 @@ fn build_cors_layer() -> CorsLayer {
 
     CorsLayer::new()
         .allow_origin(AllowOrigin::list(allowed))
-        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
         .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
 }
 
@@ -116,9 +139,16 @@ fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/providers", get(list_providers))
+        .route("/providers/test", post(test_provider))
+        .route("/ollama/status", get(ollama_status))
         .route("/connectors/status", get(get_connectors_status))
         .route("/projects", get(list_projects))
+        .route(
+            "/projects/{id}",
+            patch(rename_project).delete(delete_project),
+        )
         .route("/projects/{id}/bundle", get(get_project_bundle))
+        .route("/projects/{id}/refine", post(refine_project))
         .route("/analyze", post(analyze))
         .route("/sync", post(sync_external))
         .route(
@@ -177,6 +207,14 @@ async fn list_providers(State(state): State<Arc<AppState>>) -> Json<Value> {
     Json(json!({ "providers": state.engine.available_providers() }))
 }
 
+async fn test_provider(Json(payload): Json<ProviderTestPayload>) -> Json<ProviderTestResult> {
+    Json(test_provider_connection(payload.kind).await)
+}
+
+async fn ollama_status() -> Json<OllamaStatus> {
+    Json(check_ollama_status().await)
+}
+
 async fn get_connectors_status() -> Json<Value> {
     Json(json!({ "connectors": connectors_status() }))
 }
@@ -188,6 +226,26 @@ async fn list_projects(
     Ok(Json(json!({ "projects": projects })))
 }
 
+async fn rename_project(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(payload): Json<RenamePayload>,
+) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
+    let project = state
+        .engine
+        .rename_project(&id, &payload.name)
+        .map_err(map_core_error)?;
+    Ok(Json(json!({ "project": project })))
+}
+
+async fn delete_project(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
+    state.engine.delete_project(&id).map_err(map_core_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn get_project_bundle(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
@@ -195,6 +253,19 @@ async fn get_project_bundle(
     let bundle = state
         .engine
         .load_project_bundle(&id)
+        .map_err(map_core_error)?;
+    Ok(Json(bundle))
+}
+
+async fn refine_project(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(payload): Json<RefinePayload>,
+) -> Result<Json<AnalysisBundle>, (StatusCode, Json<ApiError>)> {
+    let bundle = state
+        .engine
+        .refine_project(&id, &payload.instruction, payload.preferred_provider)
+        .await
         .map_err(map_core_error)?;
     Ok(Json(bundle))
 }
@@ -495,5 +566,57 @@ mod tests {
         )));
         assert_eq!(code, StatusCode::INTERNAL_SERVER_ERROR);
         assert!(!err_body.error.contains("C:\\private"));
+    }
+
+    #[tokio::test]
+    async fn rename_and_delete_unknown_project_return_404_and_empty_name_returns_400() {
+        let app = test_app();
+
+        let bad_name_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PATCH)
+                    .uri("/projects/unknown-id")
+                    .header("content-type", "application/json")
+                    .body(Body::from(json!({ "name": "   " }).to_string()))
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(bad_name_resp.status(), StatusCode::BAD_REQUEST);
+
+        let not_found_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::DELETE)
+                    .uri("/projects/unknown-id")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(not_found_resp.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn ollama_status_endpoint_returns_structured_json() {
+        let app = test_app();
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/ollama/status")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = to_bytes(resp.into_body(), 1024 * 1024).await.expect("body");
+        let parsed: Value = serde_json::from_slice(&bytes).expect("json");
+        assert!(parsed.get("reachable").is_some());
+        assert!(parsed.get("configured_model").is_some());
     }
 }
