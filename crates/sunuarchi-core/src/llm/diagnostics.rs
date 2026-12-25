@@ -45,15 +45,57 @@ pub fn ollama_tags_url_from_base(base_url: &str) -> String {
     format!("{host_root}/api/tags")
 }
 
+fn sanitize_base_url_for_display(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some((scheme, rest)) = trimmed.split_once("://") {
+        let host_part = rest.rsplit_once('@').map_or(rest, |(_, after)| after);
+        format!("{scheme}://{host_part}")
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn sanitize_provider_test_error(err: &crate::error::CoreError, secret_key: &str) -> String {
+    let msg = err.to_string();
+    let redacted = if secret_key.len() >= 6 {
+        msg.replace(secret_key, "[REDACTED]")
+    } else {
+        msg
+    };
+    if redacted.contains("HTTP 401") || redacted.contains("HTTP 403") {
+        "Clé API rejetée par le fournisseur (HTTP 401/403). Vérifiez la clé saisie.".to_string()
+    } else if redacted.contains("HTTP 429") {
+        "Quota temporairement atteint chez le fournisseur (HTTP 429).".to_string()
+    } else if redacted.contains("timeout") || redacted.contains("timed out") {
+        "Délai d'attente dépassé (12 s). Vérifiez votre connexion réseau.".to_string()
+    } else {
+        "Impossible de joindre le fournisseur LLM. Vérifiez la clé API et la connexion réseau."
+            .to_string()
+    }
+}
+
 /// Vérifie la disponibilité du serveur local Ollama et liste ses modèles installés.
 pub async fn check_ollama_status() -> OllamaStatus {
-    let base_url =
+    let raw_base_url =
         non_empty_env("OLLAMA_BASE_URL").unwrap_or_else(|| "http://127.0.0.1:11434/v1".to_string());
+    let base_url = sanitize_base_url_for_display(&raw_base_url);
     let configured_model =
         non_empty_env("OLLAMA_MODEL").unwrap_or_else(|| "qwen2.5:3b".to_string());
-    let tags_url = ollama_tags_url_from_base(&base_url);
+    if !raw_base_url.starts_with("http://") && !raw_base_url.starts_with("https://") {
+        return OllamaStatus {
+            reachable: false,
+            base_url,
+            configured_model,
+            installed_models: Vec::new(),
+            detail: "URL Ollama invalide (schéma http:// ou https:// requis).".to_string(),
+        };
+    }
+    let tags_url = ollama_tags_url_from_base(&raw_base_url);
 
-    let client = Client::new();
+    let client = Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap_or_else(|_| Client::new());
     let resp = match client
         .get(&tags_url)
         .timeout(Duration::from_secs(3))
@@ -175,7 +217,7 @@ pub async fn test_provider_connection(kind: ProviderKind) -> ProviderTestResult 
             label: fast_endpoint.label,
             ok: false,
             latency_ms: started.elapsed().as_millis() as u64,
-            detail: format!("Échec du test : {err}"),
+            detail: sanitize_provider_test_error(&err, &fast_endpoint.api_key),
         },
     }
 }

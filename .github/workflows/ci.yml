@@ -17,6 +17,7 @@ jobs:
   rust-workspace:
     name: Rust Core, Server & MCP
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -35,6 +36,7 @@ jobs:
   desktop-ui:
     name: Desktop UI (TypeScript + Vite)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: apps/desktop-tauri
@@ -51,6 +53,7 @@ jobs:
   vscode-extension:
     name: VS Code Extension
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: apps/vscode-extension
@@ -68,6 +71,7 @@ jobs:
   web-portal:
     name: Next.js Product Portal (apps/web)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: apps/web

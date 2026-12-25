@@ -12,7 +12,8 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
+use uuid::Uuid;
 
 use crate::commands::settings::upsert_env_file;
 use crate::state::DesktopState;
@@ -108,6 +109,7 @@ pub async fn start_github_device_flow(
         .ok_or_else(|| "Champ user_code absent de la réponse GitHub.".to_string())?;
     let verification_uri = parsed["verification_uri"]
         .as_str()
+        .filter(|uri| uri.starts_with("https://github.com/"))
         .unwrap_or("https://github.com/login/device");
 
     Ok(GitHubDeviceFlowStart {
@@ -158,6 +160,9 @@ pub async fn poll_github_device_flow(
 
     let (result, maybe_token) = parse_github_poll_response(&parsed);
     if let Some(token) = maybe_token {
+        if token.len() > 512 || token.contains(['\r', '\n', '\0']) {
+            return Err("Format de jeton GitHub invalide.".to_string());
+        }
         let mut updates = HashMap::new();
         updates.insert("GITHUB_TOKEN".to_string(), token.clone());
         updates.insert("GITHUB_OAUTH_CLIENT_ID".to_string(), client_id.clone());
@@ -249,7 +254,7 @@ pub async fn start_trello_local_oauth(
                 .to_string()
         })?;
 
-    if !is_safe_token_chars(&api_key) {
+    if !is_safe_token_chars(&api_key) || api_key.len() > 128 {
         return Err("Format TRELLO_API_KEY invalide.".to_string());
     }
 
@@ -263,17 +268,18 @@ pub async fn start_trello_local_oauth(
 
     let authorize_url = build_trello_authorize_url(&api_key, port);
     let env_path = state.env_path.clone();
+    let csrf_nonce = Uuid::new_v4().simple().to_string();
 
     // Persiste aussi la clé publique fournie si nouvelle
     let mut seed_updates = HashMap::new();
     seed_updates.insert("TRELLO_API_KEY".to_string(), api_key.clone());
-    let _ = upsert_env_file(&env_path, &seed_updates, &HashSet::new());
+    upsert_env_file(&env_path, &seed_updates, &HashSet::new())?;
     std::env::set_var("TRELLO_API_KEY", &api_key);
 
     tokio::spawn(async move {
         let _ = tokio::time::timeout(
             Duration::from_secs(180),
-            run_trello_loopback_capture(listener, env_path),
+            run_trello_loopback_capture(listener, env_path, port, csrf_nonce),
         )
         .await;
     });
@@ -284,54 +290,134 @@ pub async fn start_trello_local_oauth(
     })
 }
 
-async fn run_trello_loopback_capture(listener: TcpListener, env_path: std::path::PathBuf) {
-    // Attend au plus 4 requêtes HTTP (GET /callback + POST /capture + éventuel favicon)
-    for _ in 0..4 {
+async fn read_http_request_bounded(stream: &mut TcpStream) -> Option<String> {
+    const MAX_REQ_BYTES: usize = 4096;
+    let mut data = Vec::with_capacity(1024);
+    let mut chunk = [0_u8; 1024];
+
+    let read_result = tokio::time::timeout(Duration::from_secs(5), async {
+        let mut expected_total: Option<usize> = None;
+        loop {
+            let n = stream.read(&mut chunk).await.ok()?;
+            if n == 0 {
+                break;
+            }
+            let remaining = MAX_REQ_BYTES.saturating_sub(data.len());
+            data.extend_from_slice(&chunk[..n.min(remaining)]);
+
+            if expected_total.is_none() {
+                if let Some(pos) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let header_end = pos + 4;
+                    let headers_str = String::from_utf8_lossy(&data[..header_end]);
+                    let content_len = headers_str
+                        .lines()
+                        .find_map(|line| {
+                            let (k, v) = line.split_once(':')?;
+                            k.eq_ignore_ascii_case("content-length")
+                                .then(|| v.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .unwrap_or(0);
+                    expected_total = Some((header_end + content_len).min(MAX_REQ_BYTES));
+                }
+            }
+
+            if let Some(total) = expected_total {
+                if data.len() >= total {
+                    break;
+                }
+            }
+            if data.len() >= MAX_REQ_BYTES {
+                break;
+            }
+        }
+        Some(String::from_utf8_lossy(&data).into_owned())
+    })
+    .await;
+
+    read_result.ok().flatten()
+}
+
+fn verify_capture_headers(headers: &str, expected_port: u16, expected_nonce: &str) -> bool {
+    let expected_origin = format!("http://127.0.0.1:{expected_port}");
+    let mut origin_ok = false;
+    let mut nonce_ok = false;
+
+    for line in headers.lines().skip(1) {
+        let Some((key, val)) = line.split_once(':') else {
+            continue;
+        };
+        let key = key.trim();
+        let val = val.trim();
+        if key.eq_ignore_ascii_case("origin") && val == expected_origin {
+            origin_ok = true;
+        } else if key.eq_ignore_ascii_case("x-sunuarchi-nonce") && val == expected_nonce {
+            nonce_ok = true;
+        }
+    }
+
+    origin_ok && nonce_ok
+}
+
+async fn run_trello_loopback_capture(
+    listener: TcpListener,
+    env_path: std::path::PathBuf,
+    port: u16,
+    csrf_nonce: String,
+) {
+    // Attend au plus 6 requêtes HTTP (GET /callback + POST /capture + éventuel favicon/preflight)
+    for _ in 0..6 {
         let Ok((mut stream, _)) = listener.accept().await else {
             break;
         };
-        let mut buf = vec![0_u8; 4096];
-        let Ok(n) = stream.read(&mut buf).await else {
+        let Some(req_text) = read_http_request_bounded(&mut stream).await else {
             continue;
         };
-        if n == 0 {
+        if req_text.is_empty() {
             continue;
         }
-        let req_text = String::from_utf8_lossy(&buf[..n]);
         let first_line = req_text.lines().next().unwrap_or("");
 
         if first_line.starts_with("GET /callback") {
-            let html = r#"<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>SunuArchi · Trello</title></head><body style="font-family:Segoe UI,sans-serif;max-width:480px;margin:48px auto;padding:0 16px;color:#111"><h2>Finalisation Trello…</h2><p id="s">Capture du jeton local…</p><script>const m=location.hash.match(/token=([A-Za-z0-9_-]+)/);if(m){fetch('/capture',{method:'POST',body:m[1]}).then(()=>{document.getElementById('s').textContent='Trello connecté avec succès ! Vous pouvez fermer cet onglet et revenir dans SunuArchi.';}).catch(()=>{document.getElementById('s').textContent='Erreur de sauvegarde locale.';});}else{document.getElementById('s').textContent='Jeton absent dans le retour Trello.';}</script></body></html>"#;
+            let html = format!(
+                r#"<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>SunuArchi · Trello</title></head><body style="font-family:Segoe UI,sans-serif;max-width:480px;margin:48px auto;padding:0 16px;color:#111"><h2>Finalisation Trello…</h2><p id="s">Capture du jeton local…</p><script>const m=location.hash.match(/token=([A-Za-z0-9_-]+)/);if(m){{fetch('/capture',{{method:'POST',headers:{{'X-SunuArchi-Nonce':'{csrf_nonce}'}},body:m[1]}}).then((r)=>{{if(!r.ok)throw new Error();document.getElementById('s').textContent='Trello connecté avec succès ! Vous pouvez fermer cet onglet et revenir dans SunuArchi.';}}).catch(()=>{{document.getElementById('s').textContent='Erreur de sauvegarde locale.';}});}}else{{document.getElementById('s').textContent='Jeton absent dans le retour Trello.';}}</script></body></html>"#
+            );
             let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 html.len(),
                 html
             );
             let _ = stream.write_all(resp.as_bytes()).await;
             let _ = stream.flush().await;
         } else if first_line.starts_with("POST /capture") {
-            let body = req_text
-                .split("\r\n\r\n")
-                .nth(1)
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let ok = !body.is_empty() && is_safe_token_chars(&body) && body.len() <= 256;
-            if ok {
+            let (headers_part, body_part) = req_text.split_once("\r\n\r\n").unwrap_or((&req_text, ""));
+            let body = body_part.trim().to_string();
+            let headers_valid = verify_capture_headers(headers_part, port, &csrf_nonce);
+            let token_valid = !body.is_empty() && is_safe_token_chars(&body) && body.len() <= 256;
+
+            let (status_line, resp_body, captured) = if !headers_valid {
+                ("HTTP/1.1 403 Forbidden", "Forbidden", false)
+            } else if !token_valid {
+                ("HTTP/1.1 400 Bad Request", "Bad Request", false)
+            } else {
                 let mut updates = HashMap::new();
                 updates.insert("TRELLO_TOKEN".to_string(), body.clone());
-                let _ = upsert_env_file(&env_path, &updates, &HashSet::new());
-                std::env::set_var("TRELLO_TOKEN", &body);
-            }
-            let status_line = if ok {
-                "HTTP/1.1 200 OK"
-            } else {
-                "HTTP/1.1 400 Bad Request"
+                match upsert_env_file(&env_path, &updates, &HashSet::new()) {
+                    Ok(()) => {
+                        std::env::set_var("TRELLO_TOKEN", &body);
+                        ("HTTP/1.1 200 OK", "OK", true)
+                    }
+                    Err(_) => ("HTTP/1.1 500 Internal Server Error", "Save Failed", false),
+                }
             };
-            let resp = format!("{status_line}\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK");
+
+            let resp = format!(
+                "{status_line}\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+                resp_body.len()
+            );
             let _ = stream.write_all(resp.as_bytes()).await;
             let _ = stream.flush().await;
-            if ok {
+            if captured {
                 break;
             }
         } else {
@@ -356,7 +442,7 @@ fn resolve_github_client_id(override_val: Option<&str>) -> Result<String, String
             "Configurez GITHUB_OAUTH_CLIENT_ID (OAuth App publique avec Device Flow activé sur github.com/settings/developers) ou saisissez directement un GITHUB_TOKEN."
                 .to_string()
         })?;
-    if !is_safe_token_chars(&id) {
+    if !is_safe_token_chars(&id) || id.len() > 128 {
         return Err("Format GITHUB_OAUTH_CLIENT_ID invalide.".to_string());
     }
     Ok(id)
@@ -450,5 +536,17 @@ mod tests {
         assert!(url.starts_with("https://trello.com/1/authorize?"));
         assert!(url.contains("key=abc123key"));
         assert!(url.contains("return_url=http://127.0.0.1:54321/callback"));
+    }
+
+    #[test]
+    fn verifies_trello_capture_origin_and_csrf_nonce() {
+        let valid = "POST /capture HTTP/1.1\r\nOrigin: http://127.0.0.1:54321\r\nX-SunuArchi-Nonce: abc123";
+        assert!(verify_capture_headers(valid, 54321, "abc123"));
+
+        let wrong_origin = "POST /capture HTTP/1.1\r\nOrigin: https://evil.example\r\nX-SunuArchi-Nonce: abc123";
+        assert!(!verify_capture_headers(wrong_origin, 54321, "abc123"));
+
+        let missing_nonce = "POST /capture HTTP/1.1\r\nOrigin: http://127.0.0.1:54321";
+        assert!(!verify_capture_headers(missing_nonce, 54321, "abc123"));
     }
 }
