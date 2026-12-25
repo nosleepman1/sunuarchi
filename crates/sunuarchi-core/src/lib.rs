@@ -25,8 +25,9 @@ pub use connectors::{
 pub use diagrams::generate_all_artifacts;
 pub use error::{CoreError, CoreResult};
 pub use llm::{
-    sanitize_audio_filename, transcribe_audio_bytes, LlmBackend, LlmRequest, LlmResponse,
-    MultiLlmRouter, ProviderConfig, ProviderInfo, ProviderKind, MAX_AUDIO_BYTES,
+    check_ollama_status, sanitize_audio_filename, test_provider_connection, transcribe_audio_bytes,
+    LlmBackend, LlmRequest, LlmResponse, MultiLlmRouter, OllamaStatus, ProviderConfig,
+    ProviderInfo, ProviderKind, ProviderTestResult, MAX_AUDIO_BYTES,
 };
 pub use model::{
     Actor, AgentStepLog, AnalysisBundle, ApiEndpoint, Association, Attribute, Cardinality,

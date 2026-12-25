@@ -1,3 +1,4 @@
+pub mod diagnostics;
 pub mod providers;
 pub mod router;
 pub mod whisper;
@@ -7,6 +8,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::CoreResult;
 
+pub use diagnostics::{
+    check_ollama_status, ollama_tags_url_from_base, test_provider_connection, OllamaStatus,
+    ProviderTestResult,
+};
 pub use providers::{ProviderConfig, ProviderInfo, ProviderKind};
 pub use router::MultiLlmRouter;
 pub use whisper::{sanitize_audio_filename, transcribe_audio_bytes, MAX_AUDIO_BYTES};
