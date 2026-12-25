@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import { DownloadMatrix, getLatestRelease } from "@/features/releases";
-import { SectionIndex } from "@/shared/components/SectionIndex";
 
 export const metadata: Metadata = {
   title: "Téléchargements",
@@ -15,16 +14,17 @@ export default async function DownloadPage() {
   const release = await getLatestRelease();
 
   return (
-    <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-20">
-      <SectionIndex index="01" label={`Distribution · ${release.version}`} />
-
-      <div className="mt-6 max-w-3xl">
-        <h1 className="font-serif text-4xl leading-[1.05] tracking-tight text-[var(--ink)] sm:text-5xl">
+    <section className="mx-auto max-w-5xl px-5 py-16 sm:px-8 sm:py-24">
+      <div className="max-w-2xl">
+        <p className="text-sm font-medium text-[var(--accent)]">
+          Distribution officielle · {release.version}
+        </p>
+        <h1 className="mt-2 font-display text-4xl leading-[1.06] font-semibold tracking-[-0.035em] text-[var(--ink)] sm:text-5xl">
           Télécharger SunuArchi
         </h1>
         <p className="mt-4 text-base leading-relaxed text-[var(--ink-secondary)]">
-          Tous les binaires officiels sont publiés directement depuis les
-          releases GitHub du projet. Version actuelle :{" "}
+          Binaires autonomes publiés depuis les releases GitHub officielles.
+          Dernière version :{" "}
           <span className="font-mono text-sm font-medium text-[var(--ink)] tabular-nums">
             {release.version}
           </span>{" "}
@@ -38,15 +38,15 @@ export default async function DownloadPage() {
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border)] pt-6 text-sm text-[var(--ink-secondary)]">
         <p>
-          Besoin d&apos;aide pour configurer une clé Groq gratuite, Ollama ou
-          l&apos;OAuth GitHub ?
+          Besoin d&apos;aide pour configurer Groq gratuit, Ollama ou l&apos;OAuth
+          GitHub ?
         </p>
         <Link
           href="/docs/"
-          className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-[var(--accent)] hover:underline"
+          className="inline-flex items-center gap-1.5 font-medium text-[var(--accent)] hover:underline"
         >
           <span>Ouvrir le guide de démarrage</span>
-          <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
         </Link>
       </div>
     </section>

@@ -1,73 +1,90 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowDownToLine, ArrowRight } from "lucide-react";
 
-import { SectionIndex } from "@/shared/components/SectionIndex";
-
-const SPEC_ROWS = [
+const CAPABILITIES = [
   {
-    category: "Routeur Multi-LLM",
+    title: "Routeur Multi-LLM résilient",
     detail:
-      "Groq (gratuit & ultra-rapide), DeepSeek, Gemini, Claude, OpenAI et Ollama en local. Bascule automatique vers un modèle de secours en cas de quota ou d'indisponibilité.",
+      "Compatible Groq (gratuit & instantané), DeepSeek, Gemini, Claude, OpenAI et Ollama local avec bascule automatique en cas de quota.",
   },
   {
-    category: "Connexion OAuth 1-clic",
+    title: "Connexions OAuth en 1 clic",
     detail:
-      "GitHub Device Flow (code à 8 caractères + sélecteur de dépôt) et Trello OAuth loopback local : connectez vos outils sans manipuler de jetons manuels.",
+      "GitHub Device Flow avec sélecteur de dépôts et Trello OAuth loopback local : connectez vos outils sans manipuler de jetons manuels.",
   },
   {
-    category: "Connecteurs d'équipe",
+    title: "Connecteurs d'équipe maîtrisés",
     detail:
-      "Export vers GitHub Issues, cartes Trello, tâches ClickUp, résumés Slack et brouillons Gmail. Aperçu Dry-Run systématique et confirmation humaine avant tout envoi.",
+      "Export vers GitHub Issues, Trello, ClickUp, Slack et Gmail protégé par aperçu Dry-Run systématique et confirmation humaine.",
   },
   {
-    category: "Sécurité & souveraineté",
+    title: "Exécution locale-first",
     detail:
-      "Vos schémas et sessions restent stockés localement dans SQLite. Aucune clé API ne transite par un serveur intermédiaire ; CSP stricte et chiffrement TLS natif.",
+      "Base SQLite embarquée sur votre poste, zéro télémétrie, clés API stockées uniquement en local et fonctionnement possible hors-ligne.",
   },
 ] as const;
 
 export function SpecsSection() {
   return (
-    <section className="border-b border-[var(--border)]">
-      <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
-        <SectionIndex index="04" label="Spécifications & garanties" />
-
-        <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-12">
+    <section className="bg-white py-20 sm:py-28">
+      <div className="mx-auto max-w-6xl px-5 sm:px-8">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
           <div className="lg:col-span-5">
-            <h2 className="font-serif text-3xl leading-[1.08] tracking-tight text-[var(--ink)] sm:text-4xl">
-              Conçu pour la rigueur académique comme pour la production.
-            </h2>
-            <p className="mt-4 text-sm leading-relaxed text-[var(--ink-secondary)]">
-              Accessible dès la première année d&apos;études grâce à son assistant
-              guidé et suffisamment strict pour les équipes produit qui exigent
-              des schémas SQL exécutables et des exports audités.
+            <p className="text-sm font-medium text-[var(--accent)]">
+              Fiabilité &amp; souveraineté
             </p>
-            <div className="mt-7">
-              <Link
-                href="/docs/"
-                className="inline-flex items-center gap-2 rounded-[3px] border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs font-semibold text-[var(--ink)] transition-[transform,background-color] duration-150 ease-out hover:bg-[var(--bg-subtle)] active:scale-[0.97]"
-              >
-                <span>Lire le guide de démarrage (3 minutes)</span>
-                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-              </Link>
-            </div>
+            <h2 className="mt-2 font-display text-3xl leading-[1.1] font-semibold tracking-[-0.03em] text-[var(--ink)] sm:text-[40px]">
+              Simple pour démarrer. Rigoureux pour livrer.
+            </h2>
+            <p className="mt-4 text-base leading-relaxed text-[var(--ink-secondary)]">
+              Pensé autant pour l&apos;étudiant qui modélise son premier projet que
+              pour les équipes qui exigent des schémas SQL exécutables et des
+              exports traçables.
+            </p>
           </div>
 
-          <dl className="divide-y divide-[var(--border)] border-y border-[var(--border)] lg:col-span-7">
-            {SPEC_ROWS.map((row) => (
+          <dl className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:col-span-7">
+            {CAPABILITIES.map((item) => (
               <div
-                key={row.category}
-                className="grid grid-cols-1 gap-2 py-5 sm:grid-cols-12 sm:gap-6"
+                key={item.title}
+                className="rounded-2xl border border-[var(--border)] bg-[var(--bg-subtle)]/70 p-6"
               >
-                <dt className="font-mono text-xs font-medium text-[var(--ink)] sm:col-span-4">
-                  {row.category}
+                <dt className="font-display text-base font-semibold tracking-[-0.015em] text-[var(--ink)]">
+                  {item.title}
                 </dt>
-                <dd className="text-sm leading-relaxed text-[var(--ink-secondary)] sm:col-span-8">
-                  {row.detail}
+                <dd className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
+                  {item.detail}
                 </dd>
               </div>
             ))}
           </dl>
+        </div>
+
+        {/* Calm Antigravity-style Final CTA */}
+        <div className="mt-20 rounded-[24px] border border-[var(--border)] bg-[var(--bg-subtle)] px-6 py-14 text-center sm:px-12">
+          <h2 className="mx-auto max-w-2xl font-display text-3xl font-semibold tracking-[-0.03em] text-[var(--ink)] sm:text-4xl">
+            Prêt à passer du brief au schéma vérifié ?
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-base">
+            Installez SunuArchi Desktop en moins d&apos;une minute ou connectez-le
+            à votre éditeur via VS Code et MCP.
+          </p>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/download/"
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-6 text-sm font-medium text-[var(--btn-primary-ink)] transition-[transform,background-color] duration-150 ease-out hover:bg-[var(--btn-primary-hover)] active:scale-[0.97]"
+            >
+              <ArrowDownToLine className="h-4 w-4" strokeWidth={1.75} />
+              <span>Télécharger SunuArchi</span>
+            </Link>
+            <Link
+              href="/docs/"
+              className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-white px-5 text-sm font-medium text-[var(--ink)] transition-[transform,background-color] duration-150 ease-out hover:bg-[var(--bg-pill)] active:scale-[0.97]"
+            >
+              <span>Guide de démarrage</span>
+              <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+            </Link>
+          </div>
         </div>
       </div>
     </section>
