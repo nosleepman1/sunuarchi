@@ -31,7 +31,9 @@ Contrairement à un simple chatbot, SunuArchi **modélise, vérifie techniquemen
 - **Multi-surfaces, 1 seul cœur :** App Desktop native **Rust + Tauri v2**, **Plugin MCP** pour les IDE IA (Antigravity, Cursor, Claude), et **Extension VS Code**.
 - **Large gamme de diagrammes (0 erreur de syntaxe) :** générés de façon déterministe depuis le modèle JSON unique — **Merise** (MCD avec ovales/cardinalités `0,n`/`1,1` en SVG, MLD, MPD SQL) et **UML** (Classes, Cas d'utilisation, Séquence, Activité, Composants) avec exports **Mermaid (`.mmd`)**, **PlantUML (`.puml`)**, **StarUML (`.mdj`)** et **SVG**.
 - **5 connecteurs métiers sécurisés :** **Trello**, **ClickUp**, **GitHub Issues**, **Slack** et **Gmail**, tous protégés par confirmation humaine (*Human-in-the-Loop*) et dotés d'un **mode Dry-Run hors-ligne** (export local garanti si coupure réseau).
-- **Base locale persistante (SQLite) :** sauvegarde tous les projets, sessions, historiques, versions de diagrammes, tâches synchronisées et journaux d'outils dans `sunuarchi.db`.
+- **Base locale persistante (SQLite) & Itération multi-tours :** sauvegarde tous les projets, sessions, versions d'architecture (`v1 → vN` via `refine_project`), renommage/suppression et journaux d'outils dans `sunuarchi.db`, avec export 1-clic en **Dossier d'Architecture imprimable (PDF/HTML)**.
+- **Expérience guidée & OAuth 1-clic :** onboarding interactif au premier lancement (Groq gratuit, DeepSeek, Ollama), diagnostic de connexion LLM/Ollama en direct, **GitHub Device Flow** (code à 8 caractères + sélecteur de dépôt) et **Trello OAuth loopback local**.
+- **Portail Web Produit (`apps/web`) :** vitrine Next.js App Router + TypeScript strict + Zod présentant un atelier interactif pré-calculé, les téléchargements dynamiques GitHub Releases (`.exe`, `.vsix`, config MCP) et le guide de démarrage rapide.
 - **Connecteur Multi-LLMs universel :** compatible **Groq** (LLM + vocal Whisper), **DeepSeek**, **Gemini**, **Claude**, **OpenAI** et **Ollama local** (secours 100 % hors-ligne avec bascule automatique sur quota/panne réseau).
 
 ---
@@ -116,11 +118,12 @@ sunuarchi/
 │   ├── sunuarchi-mcp/                   # Binaire Serveur MCP (Antigravity / Cursor / IDE)
 │   └── sunuarchi-server/                # Serveur local Axum (pour l'extension VS Code)
 │
-├── apps/                                # Interfaces utilisateur
+├── apps/                                # Interfaces utilisateur & portail produit
 │   ├── desktop-tauri/                   # Application Desktop Tauri v2 (Rust + UI TS)
-│   │   ├── src-tauri/                   # Pont natif Tauri -> sunuarchi-core
-│   │   └── src/                         # Interface (Chat, Vocal, Diagrammes, Kanban, Sync)
-│   └── vscode-extension/                # Extension compagnon VS Code (TypeScript)
+│   │   ├── src-tauri/                   # Pont natif Tauri -> sunuarchi-core (+ OAuth 1-clic)
+│   │   └── src/                         # Interface (Onboarding, Chat/Refine, Vocal, Diagrammes, PDF, Sync)
+│   ├── vscode-extension/                # Extension compagnon VS Code (TypeScript + Zod)
+│   └── web/                             # Portail Produit Next.js App Router (Export statique GitHub Pages)
 │
 ├── prompts/                             # Instructions système des 4 agents (lues au runtime)
 │   ├── 01_orchestrateur.md
@@ -178,6 +181,11 @@ Pour obtenir les clés gratuites de **Trello, ClickUp, GitHub Issues, Slack et G
   ```bash
   cd apps/vscode-extension && npm install && npm run compile
   # Ouvrir apps/vscode-extension dans VS Code puis appuyer sur F5
+  ```
+- **Portail Web Produit (Next.js App Router) :**
+  ```bash
+  cd apps/web && npm install && npm run dev
+  # Build statique GitHub Pages : npm run build (sortie dans apps/web/out/)
   ```
 
 ### 3. Tests, Audit & Documentation Rustdoc
