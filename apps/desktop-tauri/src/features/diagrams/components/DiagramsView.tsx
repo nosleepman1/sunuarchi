@@ -4,12 +4,14 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  FileText,
   RotateCcw,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 
 import type { AnalysisBundle } from "../../../shared/schemas/sunuarchi";
+import { openPrintableArchitectureDossier } from "../domain/dossierHtml";
 import { MermaidCanvas } from "./MermaidCanvas";
 
 export type DiagramTab =
@@ -205,6 +207,15 @@ export function DiagramsView({ bundle, requestedTab }: DiagramsViewProps) {
             className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 font-mono text-[11px] text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
           >
             <Download className="h-3.5 w-3.5" /> .{currentMeta.ext}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openPrintableArchitectureDossier(bundle)}
+            title="Ouvrir le dossier d'architecture complet prêt à imprimer / enregistrer en PDF"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] active:scale-[0.97]"
+          >
+            <FileText className="h-3.5 w-3.5" /> Dossier PDF
           </button>
         </div>
       </div>
