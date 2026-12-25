@@ -236,3 +236,59 @@ export const SettingsSnapshotSchema = z.object({
 });
 
 export type SettingsSnapshot = z.infer<typeof SettingsSnapshotSchema>;
+
+export const ProviderTestResultSchema = z.object({
+  kind: ProviderKindSchema,
+  label: z.string(),
+  ok: z.boolean(),
+  latency_ms: z.number(),
+  detail: z.string(),
+});
+
+export type ProviderTestResult = z.infer<typeof ProviderTestResultSchema>;
+
+export const OllamaStatusSchema = z.object({
+  reachable: z.boolean(),
+  base_url: z.string(),
+  configured_model: z.string(),
+  installed_models: z.array(z.string()),
+  detail: z.string(),
+});
+
+export type OllamaStatus = z.infer<typeof OllamaStatusSchema>;
+
+export const GitHubDeviceFlowStartSchema = z.object({
+  device_code: z.string(),
+  user_code: z.string(),
+  verification_uri: z.string(),
+  expires_in: z.number(),
+  interval: z.number(),
+});
+
+export type GitHubDeviceFlowStart = z.infer<typeof GitHubDeviceFlowStartSchema>;
+
+export const GitHubDevicePollResultSchema = z.object({
+  status: z.enum(["pending", "authorized", "expired", "error"]),
+  detail: z.string(),
+});
+
+export type GitHubDevicePollResult = z.infer<
+  typeof GitHubDevicePollResultSchema
+>;
+
+export const GitHubRepoChoiceSchema = z.object({
+  full_name: z.string(),
+  private: z.boolean(),
+  default_branch: z.string(),
+});
+
+export type GitHubRepoChoice = z.infer<typeof GitHubRepoChoiceSchema>;
+
+export const TrelloLocalOAuthSessionSchema = z.object({
+  authorize_url: z.string(),
+  callback_port: z.number(),
+});
+
+export type TrelloLocalOAuthSession = z.infer<
+  typeof TrelloLocalOAuthSessionSchema
+>;

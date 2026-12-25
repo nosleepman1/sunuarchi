@@ -6,20 +6,32 @@ import {
   ArtifactRecordSchema,
   ConnectorStatusSchema,
   ExportSummarySchema,
+  GitHubDeviceFlowStartSchema,
+  GitHubDevicePollResultSchema,
+  GitHubRepoChoiceSchema,
+  OllamaStatusSchema,
   ProjectRecordSchema,
   ProviderInfoSchema,
+  ProviderTestResultSchema,
   SettingsSnapshotSchema,
   SyncOutcomeSchema,
+  TrelloLocalOAuthSessionSchema,
   type AnalysisBundle,
   type ArtifactRecord,
   type ConnectorStatus,
   type ExportSummary,
+  type GitHubDeviceFlowStart,
+  type GitHubDevicePollResult,
+  type GitHubRepoChoice,
+  type OllamaStatus,
   type ProjectRecord,
   type ProviderInfo,
   type ProviderKind,
+  type ProviderTestResult,
   type SettingsSnapshot,
   type SyncOutcome,
   type SyncTarget,
+  type TrelloLocalOAuthSession,
 } from "../schemas/sunuarchi";
 
 const FALLBACK_API_BASE = "http://127.0.0.1:8000";
@@ -215,4 +227,131 @@ export async function saveApiSettings(
     clearKeys,
   });
   return SettingsSnapshotSchema.parse(raw);
+}
+
+export async function refineProject(
+  projectId: string,
+  instruction: string,
+  preferredProvider: ProviderKind | null
+): Promise<AnalysisBundle> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("refine_project", {
+      projectId,
+      instruction,
+      preferredProvider,
+    });
+    return AnalysisBundleSchema.parse(raw);
+  }
+  return httpJson(
+    `/projects/${encodeURIComponent(projectId)}/refine`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        instruction,
+        preferred_provider: preferredProvider,
+      }),
+    },
+    AnalysisBundleSchema
+  );
+}
+
+export async function renameProject(
+  projectId: string,
+  newName: string
+): Promise<ProjectRecord> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("rename_project", { projectId, newName });
+    return ProjectRecordSchema.parse(raw);
+  }
+  const res = await httpJson(
+    `/projects/${encodeURIComponent(projectId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ name: newName }),
+    },
+    z.object({ project: ProjectRecordSchema })
+  );
+  return res.project;
+}
+
+export async function deleteProject(projectId: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke("delete_project", { projectId });
+    return;
+  }
+  const resp = await fetch(
+    `${FALLBACK_API_BASE}/projects/${encodeURIComponent(projectId)}`,
+    { method: "DELETE" }
+  );
+  if (!resp.ok && resp.status !== 204) {
+    throw new Error(`Suppression impossible (HTTP ${resp.status})`);
+  }
+}
+
+export async function testLlmProvider(
+  kind: ProviderKind
+): Promise<ProviderTestResult> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("test_llm_provider", { kind });
+    return ProviderTestResultSchema.parse(raw);
+  }
+  return httpJson(
+    "/providers/test",
+    { method: "POST", body: JSON.stringify({ kind }) },
+    ProviderTestResultSchema
+  );
+}
+
+export async function checkOllamaLocal(): Promise<OllamaStatus> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("check_ollama_local");
+    return OllamaStatusSchema.parse(raw);
+  }
+  return httpJson("/ollama/status", { method: "GET" }, OllamaStatusSchema);
+}
+
+export async function startGitHubDeviceFlow(
+  clientIdOverride?: string
+): Promise<GitHubDeviceFlowStart> {
+  if (!isTauriRuntime()) {
+    throw new Error("OAuth GitHub 1-clic nécessite l'application Desktop.");
+  }
+  const raw: unknown = await invoke("start_github_device_flow", {
+    clientIdOverride: clientIdOverride?.trim() || null,
+  });
+  return GitHubDeviceFlowStartSchema.parse(raw);
+}
+
+export async function pollGitHubDeviceFlow(
+  deviceCode: string,
+  clientIdOverride?: string
+): Promise<GitHubDevicePollResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("OAuth GitHub 1-clic nécessite l'application Desktop.");
+  }
+  const raw: unknown = await invoke("poll_github_device_flow", {
+    deviceCode,
+    clientIdOverride: clientIdOverride?.trim() || null,
+  });
+  return GitHubDevicePollResultSchema.parse(raw);
+}
+
+export async function listGitHubRepos(): Promise<GitHubRepoChoice[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  const raw: unknown = await invoke("list_github_repos");
+  return z.array(GitHubRepoChoiceSchema).parse(raw);
+}
+
+export async function startTrelloLocalOAuth(
+  apiKeyOverride?: string
+): Promise<TrelloLocalOAuthSession> {
+  if (!isTauriRuntime()) {
+    throw new Error("OAuth Trello 1-clic nécessite l'application Desktop.");
+  }
+  const raw: unknown = await invoke("start_trello_local_oauth", {
+    apiKeyOverride: apiKeyOverride?.trim() || null,
+  });
+  return TrelloLocalOAuthSessionSchema.parse(raw);
 }
