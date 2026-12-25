@@ -20,6 +20,7 @@ build/
 **/.next/
 apps/web/out/
 apps/web/next-env.d.ts
+*.tsbuildinfo
 *.vsix
 .vite/
 
