@@ -10,19 +10,19 @@ const GITHUB_RELEASE_API =
   "https://api.github.com/repos/nosleepman1/sunuarchi/releases/latest";
 
 const FALLBACK_RELEASE: ReleaseSummary = {
-  version: "v0.2.3",
-  releaseUrl: "https://github.com/nosleepman1/sunuarchi/releases/tag/v0.2.3",
-  publishedDate: "2026-12-24",
+  version: "v1.0.0",
+  releaseUrl: "https://github.com/nosleepman1/sunuarchi/releases/tag/v1.0.0",
+  publishedDate: "2026-12-25",
   windowsInstaller: {
-    fileName: "SunuArchi_0.2.3_x64-setup.exe",
+    fileName: "SunuArchi_1.0.0_x64-setup.exe",
     downloadUrl:
-      "https://github.com/nosleepman1/sunuarchi/releases/download/v0.2.3/SunuArchi_0.2.3_x64-setup.exe",
-    sizeLabel: "7,3 Mo",
+      "https://github.com/nosleepman1/sunuarchi/releases/download/v1.0.0/SunuArchi_1.0.0_x64-setup.exe",
+    sizeLabel: "7,6 Mo",
   },
   vscodeExtension: {
-    fileName: "sunuarchi-vscode-0.2.3.vsix",
+    fileName: "sunuarchi-vscode-1.0.0.vsix",
     downloadUrl:
-      "https://github.com/nosleepman1/sunuarchi/releases/download/v0.2.3/sunuarchi-vscode-0.2.3.vsix",
+      "https://github.com/nosleepman1/sunuarchi/releases/download/v1.0.0/sunuarchi-vscode-1.0.0.vsix",
     sizeLabel: "1,5 Mo",
   },
   source: "fallback",
