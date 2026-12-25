@@ -108,14 +108,14 @@ export function DownloadMatrix({ release }: DownloadMatrixProps) {
           </a>
         </div>
 
-        <div className="mt-5 overflow-hidden rounded-xl border border-[var(--border-dark)] bg-[#111214] text-[var(--ink-on-dark)]">
-          <div className="flex items-center justify-between border-b border-[var(--border-dark)] px-4 py-2.5">
-            <span className="font-mono text-[11px] text-[var(--ink-on-dark-muted)]">
+        <div className="mt-5 overflow-hidden rounded-xl border border-[var(--border)] bg-[#f7f8fa] text-[var(--ink)]">
+          <div className="flex items-center justify-between border-b border-[var(--border)] bg-white px-4 py-2.5">
+            <span className="font-mono text-[11px] text-[var(--ink-muted)]">
               mcp_config.json
             </span>
-            <CopyButton value={MCP_SNIPPET} inverted />
+            <CopyButton value={MCP_SNIPPET} />
           </div>
-          <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed">
+          <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-[#1d222b]">
             {MCP_SNIPPET}
           </pre>
         </div>

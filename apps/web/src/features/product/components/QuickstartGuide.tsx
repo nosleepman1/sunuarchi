@@ -85,9 +85,9 @@ export function QuickstartGuide() {
             automatiquement vos modèles disponibles et exécute l&apos;ensemble du
             pipeline (Merise, SQLite sandbox, sprints) sans connexion réseau.
           </p>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-dark)] bg-[#111214] px-4 py-3 text-[var(--ink-on-dark)]">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[#f7f8fa] px-4 py-3 text-[#1d222b]">
             <code className="font-mono text-xs">{OLLAMA_CMD}</code>
-            <CopyButton value={OLLAMA_CMD} inverted />
+            <CopyButton value={OLLAMA_CMD} />
           </div>
         </div>
       </section>
@@ -108,12 +108,12 @@ export function QuickstartGuide() {
             <code className="font-mono text-xs">validate_sql</code> et{" "}
             <code className="font-mono text-xs">sync_connectors</code> :
           </p>
-          <div className="overflow-hidden rounded-xl border border-[var(--border-dark)] bg-[#111214] text-[var(--ink-on-dark)]">
-            <div className="flex items-center justify-between border-b border-[var(--border-dark)] px-4 py-2">
-              <span className="font-mono text-[11px] text-[var(--ink-on-dark-muted)]">
+          <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[#f7f8fa] text-[#1d222b]">
+            <div className="flex items-center justify-between border-b border-[var(--border)] bg-white px-4 py-2.5">
+              <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                 mcp_config.json
               </span>
-              <CopyButton value={MCP_JSON} inverted />
+              <CopyButton value={MCP_JSON} />
             </div>
             <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed">
               {MCP_JSON}
