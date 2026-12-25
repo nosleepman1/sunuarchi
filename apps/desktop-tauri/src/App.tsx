@@ -367,6 +367,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setIsSettingsOpen(true)}
+              aria-label="Paramètres et clés API"
               title="Paramètres & Clés API"
               className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
             >
@@ -666,8 +667,13 @@ export function App() {
                         <div
                           key={svg.id}
                           className="overflow-auto rounded-lg border border-[var(--border)] bg-white p-3"
-                          dangerouslySetInnerHTML={{ __html: svg.content }}
-                        />
+                        >
+                          <img
+                            src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.content)}`}
+                            alt="Diagramme MCD Merise archivé"
+                            className="mx-auto block max-w-full"
+                          />
+                        </div>
                       ))}
                     {archivedArtifacts
                       .filter((a) => a.kind === "sql_ddl")
@@ -698,7 +704,6 @@ export function App() {
         open={isOnboardingOpen}
         onClose={handleDismissOnboarding}
         onConfigured={() => {
-          handleDismissOnboarding();
           void refreshMeta();
         }}
       />

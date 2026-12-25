@@ -46,6 +46,7 @@ export async function getLatestRelease(): Promise<ReleaseSummary> {
         "User-Agent": "sunuarchi-web-portal",
       },
       cache: "force-cache",
+      signal: AbortSignal.timeout(8000),
     });
 
     if (!response.ok) {

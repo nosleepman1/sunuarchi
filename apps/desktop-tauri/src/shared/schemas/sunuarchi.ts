@@ -260,7 +260,12 @@ export type OllamaStatus = z.infer<typeof OllamaStatusSchema>;
 export const GitHubDeviceFlowStartSchema = z.object({
   device_code: z.string(),
   user_code: z.string(),
-  verification_uri: z.string(),
+  verification_uri: z
+    .string()
+    .url()
+    .refine((u) => u.startsWith("https://"), {
+      message: "URL HTTPS requise",
+    }),
   expires_in: z.number(),
   interval: z.number(),
 });
@@ -285,7 +290,12 @@ export const GitHubRepoChoiceSchema = z.object({
 export type GitHubRepoChoice = z.infer<typeof GitHubRepoChoiceSchema>;
 
 export const TrelloLocalOAuthSessionSchema = z.object({
-  authorize_url: z.string(),
+  authorize_url: z
+    .string()
+    .url()
+    .refine((u) => u.startsWith("https://"), {
+      message: "URL HTTPS requise",
+    }),
   callback_port: z.number(),
 });
 

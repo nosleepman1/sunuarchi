@@ -125,6 +125,7 @@ export function ProjectSidebar({
                     <div className="flex items-center gap-1 p-1.5">
                       <input
                         type="text"
+                        aria-label={`Nouveau nom pour ${proj.name}`}
                         autoFocus
                         value={editValue}
                         onChange={(e) => setEditValue(e.target.value)}
@@ -177,6 +178,7 @@ export function ProjectSidebar({
                     <div className="flex items-center gap-1 px-2 py-1.5">
                       <button
                         type="button"
+                        aria-current={isActive ? "true" : undefined}
                         onClick={() => onSelectProject(proj)}
                         className="flex min-w-0 flex-1 flex-col text-left"
                       >
@@ -187,7 +189,7 @@ export function ProjectSidebar({
                           {proj.summary}
                         </span>
                       </button>
-                      <div className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                         <button
                           type="button"
                           title="Renommer"

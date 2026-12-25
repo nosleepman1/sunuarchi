@@ -5,7 +5,17 @@ function escapeHtml(value: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sanitizeFilename(name: string): string {
+  const cleaned = name
+    .toLowerCase()
+    .replace(/[\\/:*?"<>|]+/g, "")
+    .replace(/\s+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return cleaned.length > 0 ? cleaned.slice(0, 64) : "sunuarchi";
 }
 
 /**
@@ -75,7 +85,7 @@ export function buildPrintableDossierHtml(bundle: AnalysisBundle): string {
     th { border-top: 1px solid #111; border-bottom: 1px solid #111; font-weight: 600; }
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .svg-frame { border: 1px solid #d4d4d8; padding: 12px; overflow: hidden; }
-    .svg-frame svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+    .svg-frame img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
     pre { border: 1px solid #d4d4d8; padding: 12px; font-family: Consolas, monospace; font-size: 11px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
     .print-bar { display: flex; justify-content: flex-end; margin-bottom: 14px; }
     .print-btn { border: 1px solid #111; background: #111; color: #fff; padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer; border-radius: 6px; }
@@ -100,7 +110,7 @@ export function buildPrintableDossierHtml(bundle: AnalysisBundle): string {
   </div>
 
   <h2>1. Modèle Conceptuel de Données (MCD Merise)</h2>
-  <div class="svg-frame">${artifacts.merise_mcd_svg}</div>
+  <div class="svg-frame"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(artifacts.merise_mcd_svg)}" alt="Schéma MCD Merise — ${escapeHtml(model.name)}" /></div>
 
   <h2>2. Dictionnaire des Entités</h2>
   <table>
@@ -127,11 +137,14 @@ export function openPrintableArchitectureDossier(bundle: AnalysisBundle): void {
   const html = buildPrintableDossierHtml(bundle);
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
-  const win = window.open(url, "_blank", "noopener,noreferrer");
-  if (!win) {
+  const win = window.open("", "_blank");
+  if (win) {
+    win.opener = null;
+    win.location.href = url;
+  } else {
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${bundle.model.name.toLowerCase().replace(/\s+/g, "_")}_dossier.html`;
+    a.download = `${sanitizeFilename(bundle.model.name)}_dossier.html`;
     a.click();
   }
   setTimeout(() => URL.revokeObjectURL(url), 60_000);

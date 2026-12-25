@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  AlertCircle,
   CheckCircle2,
   Cpu,
   ExternalLink,
@@ -45,7 +46,13 @@ export function OnboardingModal({
     checkOllamaLocal()
       .then(setOllama)
       .catch(() => setOllama(null));
-  }, [open]);
+
+    function onKeyDown(e: KeyboardEvent): void {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -133,6 +140,7 @@ export function OnboardingModal({
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={choice === opt.id}
                 onClick={() => {
                   setChoice(opt.id);
                   setError(null);
@@ -157,11 +165,14 @@ export function OnboardingModal({
           {choice !== "ollama" ? (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-[var(--ink)]">
+                <label
+                  htmlFor="onboarding-api-key"
+                  className="font-medium text-[var(--ink)]"
+                >
                   {choice === "groq"
                     ? "Clé API Groq (gratuite)"
                     : "Clé API DeepSeek"}
-                </span>
+                </label>
                 <a
                   href={
                     choice === "groq"
@@ -176,6 +187,7 @@ export function OnboardingModal({
                 </a>
               </div>
               <input
+                id="onboarding-api-key"
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
@@ -209,20 +221,28 @@ export function OnboardingModal({
           )}
 
           {error && (
-            <div className="rounded-lg border border-[var(--err-border)] bg-[var(--err-soft)] px-3 py-2 text-xs text-[var(--err)]">
+            <div
+              role="alert"
+              className="rounded-lg border border-[var(--err-border)] bg-[var(--err-soft)] px-3 py-2 text-xs text-[var(--err)]"
+            >
               {error}
             </div>
           )}
 
           {testResult && (
             <div
+              role="status"
               className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
                 testResult.ok
                   ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok)]"
                   : "border-[var(--err-border)] bg-[var(--err-soft)] text-[var(--err)]"
               }`}
             >
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {testResult.ok ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
               <span>{testResult.detail}</span>
             </div>
           )}

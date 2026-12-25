@@ -39,7 +39,14 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
+          <Link
+            href="/docs/"
+            className="inline-flex h-9 items-center rounded-[3px] px-2.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)] md:hidden"
+          >
+            Docs
+          </Link>
+
           <a
             href="https://github.com/nosleepman1/sunuarchi"
             target="_blank"

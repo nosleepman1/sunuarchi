@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CheckCircle2, Database, GitBranch, Layers, ListTodo } from "lucide-react";
 
 import { DossierMetricsStrip } from "@/features/showcase/components/DossierMetricsStrip";
@@ -29,6 +29,30 @@ const TABS: ReadonlyArray<{
 
 export function ArchitectureShowcase({ dossier }: ArchitectureShowcaseProps) {
   const [activeTab, setActiveTab] = useState<ShowcaseTabId>("mcd");
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  function handleTabKeyDown(
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ): void {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % TABS.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + TABS.length) % TABS.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = TABS.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const targetTab = TABS[nextIndex];
+    if (targetTab) {
+      setActiveTab(targetTab.id);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  }
 
   return (
     <div className="overflow-hidden rounded-[4px] border border-[var(--border-strong)] bg-[var(--bg-elevated)]">
@@ -36,7 +60,7 @@ export function ArchitectureShowcase({ dossier }: ArchitectureShowcaseProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--ink-muted)]">
-            <span className="h-2 w-2 rounded-full bg-[var(--ok)]" />
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--ok)]" />
             <span>DOSSIER GÉNÉRÉ · {dossier.latencyMs} ms</span>
           </div>
           <p className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">
@@ -66,16 +90,23 @@ export function ArchitectureShowcase({ dossier }: ArchitectureShowcaseProps) {
         aria-label="Artefacts du dossier d'architecture"
         className="flex flex-wrap items-center gap-1 border-b border-[var(--border)] bg-[var(--bg)] px-3 py-2"
       >
-        {TABS.map((tab) => {
+        {TABS.map((tab, idx) => {
           const Icon = tab.icon;
           const selected = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                tabRefs.current[idx] = el;
+              }}
+              id={`showcase-tab-${tab.id}`}
               type="button"
               role="tab"
               aria-selected={selected}
+              aria-controls={`showcase-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
               className={cn(
                 "inline-flex min-h-[36px] items-center gap-2 rounded-[3px] px-3 text-xs font-medium active:scale-[0.98]",
                 selected
@@ -101,7 +132,13 @@ export function ArchitectureShowcase({ dossier }: ArchitectureShowcaseProps) {
       </div>
 
       {/* Tab Panel */}
-      <div role="tabpanel" className="p-4 sm:p-6">
+      <div
+        id={`showcase-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`showcase-tab-${activeTab}`}
+        tabIndex={0}
+        className="p-4 sm:p-6"
+      >
         {activeTab === "mcd" && <MeriseMcdBlueprint />}
 
         {activeTab === "sql" && (
