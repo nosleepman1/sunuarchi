@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+:root {
+  /* Swiss Architectural Monograph — Warm Paper Canvas */
+  --bg: #f6f4ee;
+  --bg-subtle: #eeebe2;
+  --bg-elevated: #fbfaf6;
+  --bg-ink: #131312;
+  --bg-ink-subtle: #1d1d1b;
+
+  /* Typography Ink Hierarchy (WCAG 2.2 AA+ calibrated) */
+  --ink: #131312;
+  --ink-secondary: #3f3d37;
+  --ink-muted: #5c5950;
+  --ink-on-dark: #f6f4ee;
+  --ink-on-dark-muted: #b7b3a8;
+
+  /* 1px Architectural Hairlines */
+  --border: #dcd8cc;
+  --border-strong: #c4bfb0;
+  --border-dark: #2c2b28;
+
+  /* Single Surgical Focal Accent — Signal Cobalt */
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-ink: #ffffff;
+  --accent-tint: #eef3fe;
+
+  /* Semantic Status */
+  --ok: #15803d;
+  --ok-tint: #ecfdf3;
+}
+
+@theme inline {
+  --font-serif: var(--font-display), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-body), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-code), ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  background-color: var(--bg);
+  color: var(--ink);
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile focus visibility */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
