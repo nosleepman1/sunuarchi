@@ -9,13 +9,17 @@
 **/*.rs.bk
 *.pdb
 
-# Node / TypeScript / Tauri / VS Code Extension
+# Node / TypeScript / Tauri / VS Code Extension / Next.js
 node_modules/
 **/node_modules/
 dist/
 **/dist/
 build/
 **/build/
+.next/
+**/.next/
+apps/web/out/
+apps/web/next-env.d.ts
 *.vsix
 .vite/
 
