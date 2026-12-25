@@ -30,3 +30,22 @@ pub async fn analyze_need(
         .await
         .map_err(|err| err.to_string())
 }
+
+/// Fait évoluer de manière itérative un projet existant à partir d'une consigne de modification
+/// (ex. « Ajoute une entité Livreur avec suivi GPS »), revalide SQLite et incrémente la version.
+///
+/// # Errors
+/// Retourne un message lisible si le projet est introuvable, la consigne invalide ou les LLMs indisponibles.
+#[tauri::command]
+pub async fn refine_project(
+    state: State<'_, DesktopState>,
+    project_id: String,
+    instruction: String,
+    preferred_provider: Option<ProviderKind>,
+) -> Result<AnalysisBundle, String> {
+    state
+        .engine
+        .refine_project(&project_id, &instruction, preferred_provider)
+        .await
+        .map_err(|err| err.to_string())
+}

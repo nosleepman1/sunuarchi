@@ -13,6 +13,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use serde::Serialize;
+use sunuarchi_core::{
+    check_ollama_status, test_provider_connection, OllamaStatus, ProviderKind, ProviderTestResult,
+};
 use tauri::State;
 
 use crate::state::DesktopState;
@@ -128,6 +131,13 @@ const SETTING_SPECS: &[SettingSpec] = &[
         placeholder: "nosleepman1/sunuarchi",
     },
     SettingSpec {
+        key: "GITHUB_OAUTH_CLIENT_ID",
+        label: "GitHub OAuth Client ID (Device Flow 1-clic)",
+        category: "connector",
+        is_secret: false,
+        placeholder: "Ov23li...",
+    },
+    SettingSpec {
         key: "SLACK_WEBHOOK_URL",
         label: "Slack Incoming Webhook URL",
         category: "connector",
@@ -217,6 +227,18 @@ pub fn save_api_settings(
     Ok(build_snapshot(&state.env_path, &state.data_dir))
 }
 
+/// Teste en direct la connectivité d'un fournisseur LLM configuré sans exposer sa clé API.
+#[tauri::command]
+pub async fn test_llm_provider(kind: ProviderKind) -> ProviderTestResult {
+    test_provider_connection(kind).await
+}
+
+/// Vérifie la disponibilité du serveur local Ollama et liste ses modèles déjà installés.
+#[tauri::command]
+pub async fn check_ollama_local() -> OllamaStatus {
+    check_ollama_status().await
+}
+
 fn build_snapshot(env_path: &Path, data_dir: &Path) -> SettingsSnapshot {
     let items = SETTING_SPECS
         .iter()
@@ -299,7 +321,7 @@ fn validate_updates(
 
 /// Met à jour ou ajoute des paires `KEY=VALUE` dans un fichier `.env` sans perdre les commentaires
 /// ni les variables existantes non concernées.
-fn upsert_env_file(
+pub(crate) fn upsert_env_file(
     path: &Path,
     updates: &HashMap<String, String>,
     clears: &HashSet<String>,

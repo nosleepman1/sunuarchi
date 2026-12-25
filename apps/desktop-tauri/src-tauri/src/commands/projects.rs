@@ -65,3 +65,31 @@ pub fn load_project_bundle(
         .load_project_bundle(&project_id)
         .map_err(|err| err.to_string())
 }
+
+/// Renomme un projet sauvegardé dans la base SQLite locale.
+///
+/// # Errors
+/// Retourne une erreur si le nom est invalide ou si le projet n'existe pas.
+#[tauri::command]
+pub fn rename_project(
+    state: State<'_, DesktopState>,
+    project_id: String,
+    new_name: String,
+) -> Result<ProjectRecord, String> {
+    state
+        .engine
+        .rename_project(&project_id, &new_name)
+        .map_err(|err| err.to_string())
+}
+
+/// Supprime définitivement un projet et ses artefacts/sessions associés dans SQLite.
+///
+/// # Errors
+/// Retourne une erreur si le projet est introuvable ou si SQLite échoue.
+#[tauri::command]
+pub fn delete_project(state: State<'_, DesktopState>, project_id: String) -> Result<(), String> {
+    state
+        .engine
+        .delete_project(&project_id)
+        .map_err(|err| err.to_string())
+}
