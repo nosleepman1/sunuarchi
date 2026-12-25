@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import {
+  Activity,
   AlertCircle,
   CheckCircle2,
   FolderOpen,
   KeyRound,
+  Loader2,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -11,14 +13,20 @@ import {
 } from "lucide-react";
 
 import {
+  checkOllamaLocal,
   fetchApiSettings,
   saveApiSettings,
+  testLlmProvider,
 } from "../../../shared/api/bridge";
 import { extractErrorMessage } from "../../../shared/utils/errors";
 import type {
   ApiSettingItem,
+  OllamaStatus,
+  ProviderKind,
+  ProviderTestResult,
   SettingsSnapshot,
 } from "../../../shared/schemas/sunuarchi";
+import { OAuthConnectCard } from "./OAuthConnectCard";
 
 interface SettingsModalProps {
   open: boolean;
@@ -32,8 +40,27 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
   const [clearKeys, setClearKeys] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [testingProvider, setTestingProvider] = useState<ProviderKind | null>(
+    null
+  );
+  const [providerTestResults, setProviderTestResults] = useState<
+    Partial<Record<ProviderKind, ProviderTestResult>>
+  >({});
+  const [ollamaStatus, setOllamaStatus] = useState<OllamaStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  async function reloadSettings(): Promise<void> {
+    const data = await fetchApiSettings();
+    setSnapshot(data);
+    const initial: Record<string, string> = {};
+    for (const item of data.items) {
+      if (!item.is_secret && item.value_preview) {
+        initial[item.key] = item.value_preview;
+      }
+    }
+    setDrafts(initial);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -44,10 +71,14 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
     setDrafts({});
     setClearKeys([]);
 
-    fetchApiSettings()
-      .then((data) => {
+    Promise.all([
+      fetchApiSettings(),
+      checkOllamaLocal().catch(() => null),
+    ])
+      .then(([data, ol]) => {
         if (!active) return;
         setSnapshot(data);
+        setOllamaStatus(ol);
         const initial: Record<string, string> = {};
         for (const item of data.items) {
           if (!item.is_secret && item.value_preview) {
@@ -73,6 +104,27 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
       active = false;
     };
   }, [open]);
+
+  async function handleTestProvider(kind: ProviderKind): Promise<void> {
+    setTestingProvider(kind);
+    try {
+      const res = await testLlmProvider(kind);
+      setProviderTestResults((prev) => ({ ...prev, [kind]: res }));
+    } catch (err) {
+      setProviderTestResults((prev) => ({
+        ...prev,
+        [kind]: {
+          kind,
+          label: kind,
+          ok: false,
+          latency_ms: 0,
+          detail: extractErrorMessage(err, "Test impossible."),
+        },
+      }));
+    } finally {
+      setTestingProvider(null);
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -199,6 +251,87 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
             </div>
           ) : (
             <>
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink)]">
+                    <Activity className="h-3.5 w-3.5 text-[var(--accent)]" />{" "}
+                    Diagnostic rapide des moteurs IA
+                  </span>
+                  {ollamaStatus && (
+                    <span className="font-mono text-[10px] text-[var(--ink-faint)]">
+                      {ollamaStatus.reachable
+                        ? `Ollama OK (${ollamaStatus.installed_models.length} modèle(s))`
+                        : "Ollama hors-ligne non détecté"}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      "groq",
+                      "deepseek",
+                      "gemini",
+                      "claude",
+                      "openai",
+                      "ollama",
+                    ] as const
+                  ).map((kind) => {
+                    const res = providerTestResults[kind];
+                    return (
+                      <button
+                        key={kind}
+                        type="button"
+                        disabled={testingProvider === kind}
+                        onClick={() => void handleTestProvider(kind)}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                          res?.ok
+                            ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok)]"
+                            : res && !res.ok
+                              ? "border-[var(--err-border)] bg-[var(--err-soft)] text-[var(--err)]"
+                              : "border-[var(--border)] bg-[var(--bg-panel)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                        }`}
+                      >
+                        {testingProvider === kind && (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        )}
+                        Tester {kind}
+                        {res?.ok && ` (${res.latency_ms}ms)`}
+                      </button>
+                    );
+                  })}
+                </div>
+                {Object.values(providerTestResults)
+                  .filter((r): r is ProviderTestResult => Boolean(r))
+                  .slice(-1)
+                  .map((last) => (
+                    <p
+                      key={last.kind}
+                      className={`mt-2 text-[11px] ${
+                        last.ok ? "text-[var(--ok)]" : "text-[var(--err)]"
+                      }`}
+                    >
+                      {last.label} : {last.detail}
+                    </p>
+                  ))}
+              </div>
+
+              <OAuthConnectCard
+                githubConfigured={
+                  snapshot?.items.find((i) => i.key === "GITHUB_TOKEN")
+                    ?.configured ?? false
+                }
+                trelloConfigured={
+                  snapshot?.items.find((i) => i.key === "TRELLO_TOKEN")
+                    ?.configured ?? false
+                }
+                githubClientId={drafts["GITHUB_OAUTH_CLIENT_ID"] ?? ""}
+                trelloApiKey={drafts["TRELLO_API_KEY"] ?? ""}
+                onUpdated={() => {
+                  void reloadSettings();
+                  onSaved();
+                }}
+              />
+
               <SettingSection
                 title="Fournisseurs IA (Routeur Multi-LLMs + Voix Whisper)"
                 items={llmItems}
