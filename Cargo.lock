@@ -3209,6 +3209,7 @@ dependencies = [
 name = "sunuarchi-mcp"
 version = "0.2.3"
 dependencies = [
+ "dotenvy",
  "serde",
  "serde_json",
  "sunuarchi-core",

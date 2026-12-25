@@ -2,10 +2,7 @@
   "mcpServers": {
     "sunuarchi": {
       "command": "<PATH_TO_TARGET>/release/sunuarchi-mcp",
-      "args": [],
-      "env": {
-        "SUNUARCHI_DB_PATH": "./sunuarchi.db"
-      }
+      "args": []
     }
   }
 }

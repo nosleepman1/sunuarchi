@@ -1,7 +1,7 @@
 //! `sunuarchi-mcp` — Serveur MCP (JSON-RPC 2.0 sur stdio) exposant les outils
 //! de `sunuarchi-core` dans Antigravity, Cursor, Claude Desktop et VS Code.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -11,11 +11,19 @@ use sunuarchi_core::{
     connectors_status, LocalStore, MultiLlmRouter, PromptLoader, SunuArchiEngine,
 };
 
+const APP_IDENTIFIER: &str = "sn.isi.aubedor.sunuarchi";
+
 #[tokio::main]
 async fn main() {
-    let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let db_path =
-        std::env::var("SUNUARCHI_DB_PATH").unwrap_or_else(|_| "./sunuarchi.db".to_string());
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let appdata = desktop_appdata_dir();
+    load_env_cascading(&cwd, appdata.as_deref());
+
+    let env_db = std::env::var("SUNUARCHI_DB_PATH").ok();
+    let db_path = resolve_db_path(&cwd, appdata.as_deref(), env_db.as_deref());
+    if let Some(parent) = db_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
 
     let store = match LocalStore::open(&db_path) {
         Ok(s) => s,
@@ -28,8 +36,9 @@ async fn main() {
         },
     };
 
+    let prompts_root = resolve_prompts_root(&cwd, appdata.as_deref());
     let router = Arc::new(MultiLlmRouter::from_env());
-    let engine = SunuArchiEngine::new(router, PromptLoader::new(root), store);
+    let engine = SunuArchiEngine::new(router, PromptLoader::new(prompts_root), store);
 
     let stdin = io::stdin();
     let mut stdout = io::stdout();
@@ -167,6 +176,90 @@ async fn dispatch_tool(engine: &SunuArchiEngine, name: &str, args: &Value) -> Va
     }
 }
 
+/// Résout le dossier AppData partagé avec l'application Desktop Tauri v2
+/// (`%LOCALAPPDATA%\sn.isi.aubedor.sunuarchi` sous Windows).
+fn desktop_appdata_dir() -> Option<PathBuf> {
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let trimmed = local.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed).join(APP_IDENTIFIER));
+        }
+    }
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+        let trimmed = xdg.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed).join(APP_IDENTIFIER));
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let trimmed = home.trim();
+        if !trimmed.is_empty() {
+            return Some(
+                PathBuf::from(trimmed)
+                    .join(".local")
+                    .join("share")
+                    .join(APP_IDENTIFIER),
+            );
+        }
+    }
+    None
+}
+
+/// Charge les fichiers `.env` en cascade sans jamais écraser les variables explicitement
+/// transmises par l'hôte MCP (`mcp_config.json > env`) :
+/// 1. `<cwd>/.env` (mode développement dans le monorepo)
+/// 2. `<appdata>/.env` (clés enregistrées depuis l'app Desktop SunuArchi)
+fn load_env_cascading(cwd: &Path, appdata: Option<&Path>) {
+    let cwd_env = cwd.join(".env");
+    if cwd_env.is_file() {
+        let _ = dotenvy::from_path(&cwd_env);
+    }
+    if let Some(dir) = appdata {
+        let app_env = dir.join(".env");
+        if app_env.is_file() {
+            let _ = dotenvy::from_path(&app_env);
+        }
+    }
+}
+
+/// Résout le chemin de `sunuarchi.db` : variable `SUNUARCHI_DB_PATH` prioritaire,
+/// sinon base locale du monorepo, sinon base partagée de l'application Desktop dans AppData.
+fn resolve_db_path(cwd: &Path, appdata: Option<&Path>, env_override: Option<&str>) -> PathBuf {
+    if let Some(raw) = env_override {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    let repo_db = cwd.join("sunuarchi.db");
+    if repo_db.is_file() || (cwd.join("prompts").is_dir() && cwd.join("contracts").is_dir()) {
+        return repo_db;
+    }
+    if let Some(dir) = appdata {
+        return dir.join("sunuarchi.db");
+    }
+    repo_db
+}
+
+/// Résout la racine contenant `prompts/` et `knowledge/` (monorepo courant, AppData ou dossier d'installation NSIS).
+fn resolve_prompts_root(cwd: &Path, appdata: Option<&Path>) -> PathBuf {
+    if cwd.join("prompts").is_dir() {
+        return cwd.to_path_buf();
+    }
+    if let Some(dir) = appdata {
+        if dir.join("prompts").is_dir() {
+            return dir.to_path_buf();
+        }
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let installed = PathBuf::from(local.trim()).join("SunuArchi");
+        if installed.join("prompts").is_dir() {
+            return installed;
+        }
+    }
+    cwd.to_path_buf()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,5 +379,73 @@ mod tests {
         let resp = handle_rpc(&engine, &req).await.expect("error response");
         assert_eq!(resp["id"], 99);
         assert_eq!(resp["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn resolve_db_path_prefers_env_override_then_repo_then_appdata() {
+        let tmp = std::env::temp_dir().join("sunuarchi-mcp-db-resolve-test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let empty_cwd = tmp.join("outside");
+        let appdata = tmp.join("appdata");
+        std::fs::create_dir_all(&empty_cwd).expect("empty cwd");
+        std::fs::create_dir_all(&appdata).expect("appdata");
+
+        // 1. Variable SUNUARCHI_DB_PATH prioritaire
+        assert_eq!(
+            resolve_db_path(&empty_cwd, Some(&appdata), Some("/custom/my.db")),
+            PathBuf::from("/custom/my.db")
+        );
+
+        // 2. Hors monorepo sans override -> partage la base AppData de l'app Desktop
+        assert_eq!(
+            resolve_db_path(&empty_cwd, Some(&appdata), None),
+            appdata.join("sunuarchi.db")
+        );
+
+        // 3. Dans le monorepo (prompts/ + contracts/) -> base locale du repo
+        std::fs::create_dir_all(empty_cwd.join("prompts")).expect("prompts");
+        std::fs::create_dir_all(empty_cwd.join("contracts")).expect("contracts");
+        assert_eq!(
+            resolve_db_path(&empty_cwd, Some(&appdata), None),
+            empty_cwd.join("sunuarchi.db")
+        );
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn load_env_cascading_reads_appdata_env_without_overriding_explicit_vars() {
+        let tmp = std::env::temp_dir().join("sunuarchi-mcp-env-cascade-test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let cwd = tmp.join("outside");
+        let appdata = tmp.join("appdata");
+        std::fs::create_dir_all(&cwd).expect("cwd");
+        std::fs::create_dir_all(&appdata).expect("appdata");
+
+        let test_key_from_app = "SUNUARCHI_MCP_TEST_APPDATA_KEY";
+        let test_key_explicit = "SUNUARCHI_MCP_TEST_EXPLICIT_KEY";
+        std::env::remove_var(test_key_from_app);
+        std::env::set_var(test_key_explicit, "from_mcp_host");
+
+        std::fs::write(
+            appdata.join(".env"),
+            format!("{test_key_from_app}=from_desktop_appdata\n{test_key_explicit}=should_not_override\n"),
+        )
+        .expect("write appdata .env");
+
+        load_env_cascading(&cwd, Some(&appdata));
+
+        assert_eq!(
+            std::env::var(test_key_from_app).as_deref(),
+            Ok("from_desktop_appdata")
+        );
+        assert_eq!(
+            std::env::var(test_key_explicit).as_deref(),
+            Ok("from_mcp_host")
+        );
+
+        std::env::remove_var(test_key_from_app);
+        std::env::remove_var(test_key_explicit);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

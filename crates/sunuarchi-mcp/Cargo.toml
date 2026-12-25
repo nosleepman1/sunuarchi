@@ -8,6 +8,7 @@ repository.workspace = true
 description = "Serveur MCP (Model Context Protocol) 100 % Rust pour brancher SunuArchi dans Antigravity, Cursor, Claude Desktop et VS Code."
 
 [dependencies]
+dotenvy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sunuarchi-core = { path = "../sunuarchi-core" }
