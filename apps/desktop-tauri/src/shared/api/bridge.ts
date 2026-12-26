@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { z } from "zod";
 
 import {
   AnalysisBundleSchema,
   ArtifactRecordSchema,
   ConnectorStatusSchema,
+  DiscoveryRoundSchema,
   ExportSummarySchema,
   GitHubDeviceFlowStartSchema,
   GitHubDevicePollResultSchema,
@@ -13,12 +15,17 @@ import {
   ProjectRecordSchema,
   ProviderInfoSchema,
   ProviderTestResultSchema,
+  ReadyToCodePackSchema,
+  RemoteStatusSchema,
   SettingsSnapshotSchema,
+  StreamEventSchema,
   SyncOutcomeSchema,
   TrelloLocalOAuthSessionSchema,
   type AnalysisBundle,
   type ArtifactRecord,
   type ConnectorStatus,
+  type DiscoveryAnswer,
+  type DiscoveryRound,
   type ExportSummary,
   type GitHubDeviceFlowStart,
   type GitHubDevicePollResult,
@@ -28,9 +35,13 @@ import {
   type ProviderInfo,
   type ProviderKind,
   type ProviderTestResult,
+  type ReadyToCodePack,
+  type RemoteStatus,
   type SettingsSnapshot,
+  type StreamEvent,
   type SyncOutcome,
   type SyncTarget,
+  type TeamMember,
   type TrelloLocalOAuthSession,
 } from "../schemas/sunuarchi";
 
@@ -122,14 +133,43 @@ export async function fetchProjectArtifacts(
   return [];
 }
 
+export async function discoverRequirements(
+  need: string,
+  previousAnswers: DiscoveryAnswer[],
+  preferredProvider: ProviderKind | null
+): Promise<DiscoveryRound> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("discover_requirements", {
+      need,
+      previousAnswers,
+      preferredProvider,
+    });
+    return DiscoveryRoundSchema.parse(raw);
+  }
+  return httpJson(
+    "/discover",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        need,
+        previous_answers: previousAnswers,
+        preferred_provider: preferredProvider,
+      }),
+    },
+    DiscoveryRoundSchema
+  );
+}
+
 export async function runAgentAnalysis(
   need: string,
-  preferredProvider: ProviderKind | null
+  preferredProvider: ProviderKind | null,
+  teamMembers: TeamMember[] = []
 ): Promise<AnalysisBundle> {
   if (isTauriRuntime()) {
     const raw: unknown = await invoke("analyze_need", {
       need,
       preferredProvider,
+      teamMembers,
     });
     return AnalysisBundleSchema.parse(raw);
   }
@@ -140,6 +180,63 @@ export async function runAgentAnalysis(
       body: JSON.stringify({
         need,
         preferred_provider: preferredProvider,
+        team_members: teamMembers,
+      }),
+    },
+    AnalysisBundleSchema
+  );
+}
+
+export async function assignTeamToProject(
+  projectId: string,
+  teamMembers: TeamMember[],
+  manualOverrides: Record<string, string> = {},
+  autoAssign = true
+): Promise<AnalysisBundle> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("assign_team_to_project", {
+      projectId,
+      teamMembers,
+      manualOverrides,
+      autoAssign,
+    });
+    return AnalysisBundleSchema.parse(raw);
+  }
+  return httpJson(
+    `/projects/${encodeURIComponent(projectId)}/assign-team`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        team_members: teamMembers,
+        manual_overrides: manualOverrides,
+        auto_assign: autoAssign,
+      }),
+    },
+    AnalysisBundleSchema
+  );
+}
+
+export async function generateTechArchitecture(
+  projectId: string,
+  stackPreference: string | null,
+  preferredProvider: ProviderKind | null
+): Promise<AnalysisBundle> {
+  const cleanedPref = stackPreference?.trim() || null;
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("generate_tech_architecture", {
+      projectId,
+      stackPreference: cleanedPref,
+      preferredProvider,
+    });
+    return AnalysisBundleSchema.parse(raw);
+  }
+  return httpJson(
+    `/projects/${encodeURIComponent(projectId)}/tech-architecture`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        stack_preference: cleanedPref,
+        preferred_provider: preferredProvider,
       }),
     },
     AnalysisBundleSchema
@@ -149,12 +246,14 @@ export async function runAgentAnalysis(
 export async function syncExternalConnectors(
   bundle: AnalysisBundle,
   targets: SyncTarget[],
-  gmailRecipient: string | null
+  gmailRecipient: string | null,
+  dispatchToAssignees = false
 ): Promise<SyncOutcome[]> {
   const request = {
     targets,
     confirmed: true,
     gmail_recipient: gmailRecipient?.trim() ? gmailRecipient.trim() : null,
+    dispatch_to_assignees: dispatchToAssignees,
   };
   if (isTauriRuntime()) {
     const raw: unknown = await invoke("sync_connectors", { bundle, request });
@@ -179,6 +278,34 @@ export async function exportPackToDisk(
   }
   const raw: unknown = await invoke("export_artifacts_to_disk", { bundle });
   return ExportSummarySchema.parse(raw);
+}
+
+export async function fetchReadyToCodePack(
+  bundle: AnalysisBundle
+): Promise<ReadyToCodePack> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("build_ready_to_code_pack", { bundle });
+    return ReadyToCodePackSchema.parse(raw);
+  }
+  return httpJson(
+    `/projects/${encodeURIComponent(bundle.project_id)}/ready-to-code`,
+    { method: "GET" },
+    ReadyToCodePackSchema
+  );
+}
+
+export async function exportReadyToCodePack(
+  bundle: AnalysisBundle
+): Promise<ExportSummary> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("export_ready_to_code_pack", { bundle });
+    return ExportSummarySchema.parse(raw);
+  }
+  return httpJson(
+    `/projects/${encodeURIComponent(bundle.project_id)}/ready-to-code/export`,
+    { method: "POST" },
+    ExportSummarySchema
+  );
 }
 
 export async function transcribeVoiceBase64(
@@ -354,4 +481,100 @@ export async function startTrelloLocalOAuth(
     apiKeyOverride: apiKeyOverride?.trim() || null,
   });
   return TrelloLocalOAuthSessionSchema.parse(raw);
+}
+
+export async function getRemoteStatus(): Promise<RemoteStatus> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("get_remote_status");
+    return RemoteStatusSchema.parse(raw);
+  }
+  return httpJson("/remote/status", { method: "GET" }, RemoteStatusSchema);
+}
+
+export async function startRemoteServer(port = 8787): Promise<RemoteStatus> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("start_remote_server", { port });
+    return RemoteStatusSchema.parse(raw);
+  }
+  return httpJson("/remote/start", { method: "POST" }, RemoteStatusSchema);
+}
+
+export async function stopRemoteServer(): Promise<RemoteStatus> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("stop_remote_server");
+    return RemoteStatusSchema.parse(raw);
+  }
+  return httpJson("/remote/stop", { method: "POST" }, RemoteStatusSchema);
+}
+
+export async function revokeRemoteSessions(): Promise<RemoteStatus> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("revoke_remote_sessions");
+    return RemoteStatusSchema.parse(raw);
+  }
+  return httpJson("/remote/revoke", { method: "POST" }, RemoteStatusSchema);
+}
+
+export async function startRemoteTunnel(): Promise<RemoteStatus> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("start_remote_tunnel");
+    return RemoteStatusSchema.parse(raw);
+  }
+  return httpJson(
+    "/remote/tunnel/start",
+    { method: "POST" },
+    RemoteStatusSchema
+  );
+}
+
+export async function stopRemoteTunnel(): Promise<RemoteStatus> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("stop_remote_tunnel");
+    return RemoteStatusSchema.parse(raw);
+  }
+  return httpJson("/remote/tunnel/stop", { method: "POST" }, RemoteStatusSchema);
+}
+
+/**
+ * S'abonne au flux temps réel des 4 agents (événements Tauri natifs en Desktop
+ * ou EventSource SSE sur `sunuarchi-server` en mode navigateur).
+ */
+export function subscribeStreamEvents(
+  onEvent: (event: StreamEvent) => void
+): () => void {
+  if (isTauriRuntime()) {
+    let active = true;
+    let unlistenFn: (() => void) | null = null;
+    void listen<unknown>("sunuarchi://stream", (msg) => {
+      if (!active) return;
+      const parsed = StreamEventSchema.safeParse(msg.payload);
+      if (parsed.success) {
+        onEvent(parsed.data);
+      }
+    }).then((fn) => {
+      if (active) {
+        unlistenFn = fn;
+      } else {
+        fn();
+      }
+    });
+    return () => {
+      active = false;
+      if (unlistenFn) unlistenFn();
+    };
+  }
+
+  const es = new EventSource(`${FALLBACK_API_BASE}/events`);
+  es.addEventListener("stream", (ev: MessageEvent<string>) => {
+    try {
+      const raw: unknown = JSON.parse(ev.data);
+      const parsed = StreamEventSchema.safeParse(raw);
+      if (parsed.success) {
+        onEvent(parsed.data);
+      }
+    } catch {
+      // Ignore malformed SSE payload
+    }
+  });
+  return () => es.close();
 }
