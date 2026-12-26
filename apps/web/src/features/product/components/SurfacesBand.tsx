@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Code2, Laptop, Terminal } from "lucide-react";
+import { ArrowRight, Code2, Laptop, Smartphone, Terminal } from "lucide-react";
 
 const SURFACES = [
   {
@@ -7,11 +7,23 @@ const SURFACES = [
     runtime: "Tauri v2 · Rust · SQLite embarqué",
     icon: Laptop,
     description:
-      "Poste de travail autonome avec dictée vocale, studio visuel d'artefacts, itérations multi-tours, export Dossier PDF et OAuth 1-clic.",
+      "Poste de travail complet avec cadrage Q&R interactif, dictée vocale, 5 vues d'artefacts, Devis PDF A4 Swiss-Editorial et export Ready-to-Code.",
     points: [
-      "Assistant de démarrage en 30 secondes",
-      "Diagnostic live des fournisseurs LLM & Ollama",
-      "Historique local persistant, renommage et suppression",
+      "Assistant de démarrage & diagnostic LLM en direct",
+      "Architecture technique, cache Redis & ADR (Agent 05)",
+      "Synchronisation Trello, ClickUp, GitHub, Slack & Gmail",
+    ],
+  },
+  {
+    title: "Pilotage Mobile Remote PWA",
+    runtime: "QR Code · SSE temps réel · Tunnel HTTPS 4G",
+    icon: Smartphone,
+    description:
+      "Pilotez les 5 agents qui tournent sur votre PC directement depuis votre téléphone : cadrage Q&R au pouce, suivi live et inspection zoomable du MCD.",
+    points: [
+      "Appairage sécurisé par QR Code & cookie HttpOnly",
+      "Accès complet : MCD zoomable, Arch/Stack & Ready-to-Code",
+      "Dictée vocale Whisper sur tunnel chiffré 4G/5G",
     ],
   },
   {
@@ -19,10 +31,10 @@ const SURFACES = [
     runtime: "JSON-RPC 2.0 (stdio) · Claude Code · Cursor · Antigravity",
     icon: Terminal,
     description:
-      "Connectez directement le moteur Rust SunuArchi à votre agent de code pour générer des MCD Merise ou valider un schéma SQLite à la volée.",
+      "Connectez directement le moteur Rust SunuArchi à votre agent de code pour générer des MCD Merise, valider un SQLite ou exporter le pack Ready-to-Code.",
     points: [
       "Binaire sunuarchi-mcp autonome",
-      "Lecture automatique de votre configuration locale",
+      "Génération AGENTS.md, CLAUDE.md, Prisma & OpenAPI",
       "Même moteur de validation que l'app Desktop",
     ],
   },
@@ -31,7 +43,7 @@ const SURFACES = [
     runtime: "TypeScript strict · Zod · Palette de commandes",
     icon: Code2,
     description:
-      "Lancez une analyse directement depuis VS Code et écrivez schema.sql, mcd.svg et vos sprints dans votre dépôt sans changer de fenêtre.",
+      "Lancez une analyse directement depuis VS Code et écrivez schema.sql, mcd.svg et votre pack Ready-to-Code dans votre dépôt sans changer de fenêtre.",
     points: [
       "Validation Zod des réponses API locales",
       "Écriture directe dans le workspace ouvert",
@@ -50,7 +62,7 @@ export function SurfacesBand() {
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-2xl">
             <p className="text-sm font-medium text-[var(--accent)]">
-              Un noyau Rust · Trois surfaces
+              Un noyau Rust · Quatre surfaces
             </p>
             <h2 className="mt-2 font-display text-3xl leading-[1.1] font-semibold tracking-[-0.03em] text-[var(--ink)] sm:text-[40px]">
               Conçu pour travailler là où vous codez déjà.
@@ -66,7 +78,7 @@ export function SurfacesBand() {
           </Link>
         </div>
 
-        <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {SURFACES.map((surface) => {
             const Icon = surface.icon;
             return (
