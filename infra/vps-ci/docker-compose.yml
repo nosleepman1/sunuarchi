@@ -1,0 +1,71 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: sunuarchi-ci-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - CI_DOMAIN=${CI_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - woodpecker-server
+    networks:
+      - ci-net
+
+  woodpecker-server:
+    image: woodpeckerci/woodpecker-server:v3
+    container_name: sunuarchi-woodpecker-server
+    restart: unless-stopped
+    # Ports volontairement NON exposés sur l'hôte (uniquement via Caddy HTTPS + réseau interne)
+    expose:
+      - "8000"
+      - "9000"
+    volumes:
+      - woodpecker-server-data:/var/lib/woodpecker
+    environment:
+      - WOODPECKER_OPEN=false
+      - WOODPECKER_ADMIN=${WOODPECKER_ADMIN}
+      - WOODPECKER_REPO_OWNERS=${WOODPECKER_REPO_OWNERS}
+      - WOODPECKER_HOST=https://${CI_DOMAIN}
+      - WOODPECKER_GITHUB=true
+      - WOODPECKER_GITHUB_CLIENT=${WOODPECKER_GITHUB_CLIENT}
+      - WOODPECKER_GITHUB_SECRET=${WOODPECKER_GITHUB_SECRET}
+      - WOODPECKER_AGENT_SECRET=${WOODPECKER_AGENT_SECRET}
+      - WOODPECKER_GRPC_SECRET=${WOODPECKER_AGENT_SECRET}
+      - WOODPECKER_LOG_LEVEL=info
+    networks:
+      - ci-net
+
+  woodpecker-agent:
+    image: woodpeckerci/woodpecker-agent:v3
+    container_name: sunuarchi-woodpecker-agent
+    command: agent
+    restart: unless-stopped
+    depends_on:
+      - woodpecker-server
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - woodpecker-agent-config:/etc/woodpecker
+    environment:
+      - WOODPECKER_SERVER=woodpecker-server:9000
+      - WOODPECKER_AGENT_SECRET=${WOODPECKER_AGENT_SECRET}
+      - WOODPECKER_MAX_WORKFLOWS=${WOODPECKER_MAX_WORKFLOWS:-1}
+      - WOODPECKER_BACKEND=docker
+      - WOODPECKER_HEALTHCHECK=true
+    networks:
+      - ci-net
+
+volumes:
+  caddy-data:
+  caddy-config:
+  woodpecker-server-data:
+  woodpecker-agent-config:
+
+networks:
+  ci-net:
+    driver: bridge

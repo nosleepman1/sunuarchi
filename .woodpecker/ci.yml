@@ -1,0 +1,42 @@
+when:
+  - event: push
+    branch: main
+  - event: pull_request
+    branch: main
+
+steps:
+  - name: rust-workspace
+    image: rust:1-bookworm
+    environment:
+      CARGO_TERM_COLOR: always
+      CARGO_BUILD_JOBS: "2"
+      RUSTDOCFLAGS: "-D warnings"
+    commands:
+      - export PATH="/usr/local/cargo/bin:$PATH"
+      - rustup component add clippy
+      - cargo test --workspace --exclude sunuarchi-desktop
+      - cargo clippy --workspace --exclude sunuarchi-desktop --all-targets -- -D warnings
+      - cargo doc --workspace --exclude sunuarchi-desktop --no-deps
+
+  - name: desktop-ui
+    image: node:22-bookworm-slim
+    commands:
+      - cd apps/desktop-tauri
+      - npm ci --no-audit --no-fund
+      - npm run build
+
+  - name: vscode-extension
+    image: node:22-bookworm-slim
+    commands:
+      - cd apps/vscode-extension
+      - npm ci --no-audit --no-fund
+      - npm run typecheck
+      - npm run compile
+
+  - name: web-portal
+    image: node:22-bookworm-slim
+    commands:
+      - cd apps/web
+      - npm ci --no-audit --no-fund
+      - npm run typecheck
+      - npm run build
