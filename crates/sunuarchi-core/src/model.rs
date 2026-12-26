@@ -171,8 +171,99 @@ pub struct ApiEndpoint {
     pub summary: String,
 }
 
+/// Choix technologique justifié pour une couche précise (Frontend, Backend, BDD, Cache, etc.).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TechLayerChoice {
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub layer: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub technology: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub purpose: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub justification: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub rejected_alternative: String,
+    #[serde(default)]
+    pub optional: bool,
+}
+
+/// Architecture Decision Record (ADR) au standard d'ingénierie logicielle.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArchitectureDecisionRecord {
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub id: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub title: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub decision: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub rationale: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub trade_off: String,
+}
+
+/// Palier d'estimation budgétaire d'hébergement cloud / VPS mensuel.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InfraHostingEstimate {
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub environment: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub provider_stack: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub monthly_usd: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub monthly_fcfa: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub notes: String,
+}
+
+/// Blueprint complet d'architecture technique, stack, cache, sécurité, ADR et infrastructure
+/// produit par l'Agent 05 (Architecte Technique & Cloud).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TechArchitecture {
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub architecture_style: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub architecture_rationale: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub code_organization: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub folder_tree: String,
+    #[serde(default)]
+    pub layers: Vec<TechLayerChoice>,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub caching_strategy: String,
+    #[serde(default, deserialize_with = "deserialize_string_or_vec")]
+    pub security_controls: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_string_or_vec")]
+    pub scalability_notes: Vec<String>,
+    #[serde(default)]
+    pub adrs: Vec<ArchitectureDecisionRecord>,
+    #[serde(default)]
+    pub hosting_estimates: Vec<InfraHostingEstimate>,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub architecture_mermaid: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TeamMember {
+    #[serde(deserialize_with = "deserialize_string_lenient")]
+    pub name: String,
+    #[serde(deserialize_with = "deserialize_string_lenient")]
+    pub email: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub role: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SprintTask {
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub key: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub epic: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub task_type: String,
     #[serde(deserialize_with = "deserialize_string_lenient")]
     pub title: String,
     #[serde(default, deserialize_with = "deserialize_string_lenient")]
@@ -184,8 +275,16 @@ pub struct SprintTask {
         deserialize_with = "deserialize_u32_lenient"
     )]
     pub hours: u32,
+    #[serde(default, deserialize_with = "deserialize_u32_zero_lenient")]
+    pub story_points: u32,
     #[serde(default, deserialize_with = "deserialize_string_lenient")]
     pub role: String,
+    #[serde(default, deserialize_with = "deserialize_string_lenient")]
+    pub assignee_email: String,
+    #[serde(default, deserialize_with = "deserialize_string_or_vec")]
+    pub subtasks: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_string_or_vec")]
+    pub dependencies: Vec<String>,
     #[serde(default, deserialize_with = "deserialize_string_or_vec")]
     pub acceptance_criteria: Vec<String>,
 }
@@ -236,6 +335,10 @@ pub struct ProjectModel {
     pub api_endpoints: Vec<ApiEndpoint>,
     #[serde(default)]
     pub sprints: Vec<Sprint>,
+    #[serde(default)]
+    pub team_members: Vec<TeamMember>,
+    #[serde(default)]
+    pub tech_architecture: Option<TechArchitecture>,
     #[serde(default, deserialize_with = "deserialize_string_or_vec")]
     pub clarification_questions: Vec<String>,
 }
@@ -349,7 +452,7 @@ fn json_value_to_string(value: &serde_json::Value) -> Option<String> {
     }
 }
 
-fn deserialize_string_lenient<'de, D>(deserializer: D) -> Result<String, D::Error>
+pub(crate) fn deserialize_string_lenient<'de, D>(deserializer: D) -> Result<String, D::Error>
 where
     D: Deserializer<'de>,
 {
@@ -357,7 +460,7 @@ where
     Ok(json_value_to_string(&val).unwrap_or_default())
 }
 
-fn deserialize_string_or_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+pub(crate) fn deserialize_string_or_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
 where
     D: Deserializer<'de>,
 {
@@ -414,6 +517,30 @@ where
     }
 
     deserializer.deserialize_any(StringOrVecVisitor)
+}
+
+fn deserialize_u32_zero_lenient<'de, D>(deserializer: D) -> Result<u32, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let val = serde_json::Value::deserialize(deserializer)?;
+    let parsed = match val {
+        serde_json::Value::Null => 0,
+        serde_json::Value::Number(n) => n
+            .as_u64()
+            .or_else(|| n.as_f64().map(|f| f.round().max(0.0) as u64))
+            .unwrap_or(0)
+            .min(u64::from(u32::MAX)) as u32,
+        serde_json::Value::String(s) => s
+            .trim()
+            .trim_end_matches(['p', 'P', 't', 'T', 's', 'S', 'h', 'H'])
+            .trim()
+            .parse::<f64>()
+            .map(|f| f.round().clamp(0.0, f64::from(u32::MAX)) as u32)
+            .unwrap_or(0),
+        _ => 0,
+    };
+    Ok(parsed)
 }
 
 fn deserialize_u32_lenient<'de, D>(deserializer: D) -> Result<u32, D::Error>

@@ -961,6 +961,7 @@ mod tests {
                 hours: 4,
                 role: "Backend".to_string(),
                 acceptance_criteria: vec!["0 erreur SQLite".to_string()],
+                ..Default::default()
             }],
         }];
         let tasks = store.save_sprints(&project.id, &sprints).expect("sprints");
@@ -1047,6 +1048,7 @@ mod tests {
                 hours: 4,
                 role: "Backend".to_string(),
                 acceptance_criteria: vec!["OK".to_string()],
+                ..Default::default()
             }],
         }];
         let logs = vec![AgentStepLog {
@@ -1113,6 +1115,7 @@ mod tests {
                 hours: 4,
                 role: "Backend".to_string(),
                 acceptance_criteria: vec![],
+                ..Default::default()
             }],
         }];
         let logs = vec![AgentStepLog {
