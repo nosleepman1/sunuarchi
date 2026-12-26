@@ -36,9 +36,10 @@ export function HeroSection({ release }: HeroSectionProps) {
         </h1>
 
         <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-[var(--ink-secondary)] sm:text-[18px]">
-          L&apos;atelier multi-agents en Rust qui transforme un brief métier en
-          MCD Merise vectoriel, diagrammes UML, schéma SQLite exécuté en
-          sandbox et sprints synchronisés — localement sur votre machine.
+          L&apos;atelier de 5 agents Rust qui transforme un brief métier en
+          cadrage interactif, MCD Merise vectoriel, schéma SQLite vérifié en
+          sandbox, architecture technique &amp; cache Redis, pack Ready-to-Code
+          et devis PDF — localement sur votre PC et pilotable depuis mobile.
         </p>
 
         <div className="mt-9 flex flex-wrap items-center justify-center gap-3">

@@ -1,31 +1,38 @@
 const PIPELINE_AGENTS = [
   {
     step: "01",
-    role: "Orchestrateur",
+    role: "Orchestrateur & Cadrage Q&R",
     summary:
-      "Comprend un brief écrit ou dicté à la voix, clarifie les zones floues et fait évoluer votre architecture de version en version (v1 → vN).",
-    meta: "Contrat JSON strict · Itération multi-tours",
+      "Comprend un brief écrit ou dicté à la voix, pose des questions ciblées avec options recommandées avant de bâtir et pilote les itérations multi-tours (v1 → vN).",
+    meta: "Questions interactives · Itération v1 → vN",
   },
   {
     step: "02",
     role: "Architecte Merise & UML",
     summary:
-      "Produit des entités normalisées 3FN, des cardinalités Merise (0,n / 1,1), le rendu MCD SVG vectoriel ainsi que les vues UML Mermaid, PlantUML et StarUML.",
+      "Décompose les domaines métier complexes, produit jusqu'à 30+ entités normalisées 3FN, le MCD SVG vectoriel adaptatif ainsi que UML Mermaid, PlantUML et StarUML.",
     meta: "8 diagrammes synchronisés sur un modèle unique",
   },
   {
     step: "03",
     role: "Ingénieur Base de Données",
     summary:
-      "Compile le MLD en DDL SQLite, l'exécute réellement en mémoire avec contraintes étrangères actives et corrige automatiquement toute erreur syntaxique.",
+      "Compile le MLD en DDL SQLite, l'exécute réellement en mémoire avec clés étrangères actives, insère des jeux de test cohérents et auto-répare toute erreur.",
     meta: "PRAGMA foreign_keys = ON · Auto-réparation réelle",
   },
   {
     step: "04",
-    role: "Chef de Projet & Ops",
+    role: "Chef de Projet, Backlog & Devis",
     summary:
-      "Découpe le projet en sprints P0/P1/P2 chiffrés en jours-homme et FCFA, génère un dossier imprimable et prépare la synchronisation externe.",
-    meta: "Aperçu Dry-Run · Validation humaine (HITL)",
+      "Découpe le projet en Epics, tickets granulaires avec sous-tâches, story points et assignation email, puis génère un Devis PDF A4 pro (FCFA/EUR/USD).",
+    meta: "Devis PDF A4 · Dry-Run & validation HITL",
+  },
+  {
+    step: "05",
+    role: "Architecte Technique, Stack & Cloud",
+    summary:
+      "Recommande l'architecture logicielle, la stack Front/Back/BDD, la stratégie de cache Redis, 5 ADR justifiés, l'arborescence et le budget hébergement mensuel.",
+    meta: "Stack · Cache Redis · ADR · Pack Ready-to-Code",
   },
 ] as const;
 
@@ -38,7 +45,7 @@ export function AgentPipelineSection() {
             Pipeline multi-agents
           </p>
           <h2 className="mt-2 font-display text-3xl leading-[1.1] font-semibold tracking-[-0.03em] text-[var(--ink)] sm:text-[42px]">
-            Quatre agents spécialisés qui vérifient leur propre travail.
+            Cinq agents spécialisés qui vérifient leur propre travail.
           </h2>
           <p className="mt-4 text-base leading-relaxed text-[var(--ink-secondary)]">
             Chaque étape applique un contrôle d&apos;intégrité concret. Quand vous

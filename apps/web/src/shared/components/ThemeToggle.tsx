@@ -42,7 +42,7 @@ export function ThemeToggle() {
           : "Passer en thème sombre"
       }
       title={mounted && theme === "dark" ? "Thème clair" : "Thème sombre"}
-      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] transition-[transform,background-color,color] duration-150 ease-out hover:bg-[var(--bg-pill-hover)] hover:text-[var(--ink)] active:scale-[0.95]"
+      className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] transition-[transform,background-color,color] duration-150 ease-out hover:bg-[var(--bg-pill-hover)] hover:text-[var(--ink)] active:scale-[0.95] md:h-9 md:w-9"
     >
       {mounted && theme === "dark" ? (
         <Sun className="h-4 w-4" strokeWidth={1.6} />

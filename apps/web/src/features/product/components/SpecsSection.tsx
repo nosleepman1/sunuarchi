@@ -3,24 +3,24 @@ import { ArrowDownToLine, ArrowRight } from "lucide-react";
 
 const CAPABILITIES = [
   {
+    title: "Pack Ready-to-Code déterministe",
+    detail:
+      "Génère instantanément AGENTS.md, CLAUDE.md, ARCHITECTURE.md, prisma/schema.prisma et openapi.yaml (3.1) prêts pour Antigravity, Claude Code ou Codex.",
+  },
+  {
     title: "Routeur Multi-LLM résilient",
     detail:
-      "Compatible Groq (gratuit & instantané), DeepSeek, Gemini, Claude, OpenAI et Ollama local avec bascule automatique en cas de quota.",
+      "Compatible DeepSeek, Groq, Gemini, Claude, OpenAI et Ollama local avec routage intelligent par complexité et bascule automatique en cas de quota.",
   },
   {
-    title: "Connexions OAuth en 1 clic",
+    title: "Connecteurs & Devis PDF maîtrisés",
     detail:
-      "GitHub Device Flow avec sélecteur de dépôts et Trello OAuth loopback local : connectez vos outils sans manipuler de jetons manuels.",
+      "Export vers Trello, ClickUp, GitHub, Slack et Gmail avec assignation par email, aperçu Dry-Run HITL et génération de Devis PDF A4 pro (FCFA/EUR/USD).",
   },
   {
-    title: "Connecteurs d'équipe maîtrisés",
+    title: "Exécution locale-first & Mobile Remote",
     detail:
-      "Export vers GitHub Issues, Trello, ClickUp, Slack et Gmail protégé par aperçu Dry-Run systématique et confirmation humaine.",
-  },
-  {
-    title: "Exécution locale-first",
-    detail:
-      "Base SQLite embarquée sur votre poste, zéro télémétrie, clés API stockées uniquement en local et fonctionnement possible hors-ligne.",
+      "Base SQLite embarquée sur votre poste, zéro télémétrie, clés API locales uniquement et pilotage sécurisé depuis votre téléphone par QR Code.",
   },
 ] as const;
 

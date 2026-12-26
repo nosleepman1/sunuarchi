@@ -3,6 +3,8 @@
 import { useRef, useState } from "react";
 import {
   CheckCircle2,
+  Code2,
+  Cpu,
   Database,
   GitBranch,
   Layers,
@@ -27,16 +29,19 @@ const TABS: ReadonlyArray<{
   icon: typeof Layers;
 }> = [
   { id: "mcd", label: "MCD Merise", icon: Layers },
+  { id: "arch", label: "Arch & Stack", icon: Cpu },
   { id: "sql", label: "SQLite vérifié", icon: Database },
   { id: "uml", label: "UML Classes", icon: GitBranch },
   { id: "sprints", label: "Sprints & FCFA", icon: ListTodo },
+  { id: "ready_to_code", label: "Ready-to-Code", icon: Code2 },
 ];
 
 const AGENT_TRACE = [
-  { name: "Orchestrateur", detail: "Brief structuré · 5 entités", ms: "410 ms" },
+  { name: "Orchestrateur & Q&R", detail: "Cadrage validé · 5 entités", ms: "410 ms" },
   { name: "Architecte Merise", detail: "MCD SVG + UML générés", ms: "980 ms" },
   { name: "Ingénieur BDD", detail: "5/5 tables · FK vérifiées", ms: "1 420 ms" },
-  { name: "Chef de Projet Ops", detail: "3 sprints · 28 j·h chiffrés", ms: "1 030 ms" },
+  { name: "Chef de Projet Ops", detail: "3 sprints · 28 j·h · Devis PDF", ms: "1 030 ms" },
+  { name: "Architecte Technique", detail: "Next.js + NestJS + Redis · ADR", ms: "1 180 ms" },
 ] as const;
 
 export function ArchitectureShowcase({ dossier }: ArchitectureShowcaseProps) {
@@ -100,7 +105,7 @@ export function ArchitectureShowcase({ dossier }: ArchitectureShowcaseProps) {
 
               <div className="space-y-2">
                 <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--ink-muted)]">
-                  Exécution · 4 agents vérifiés ({dossier.latencyMs} ms)
+                  Exécution · 5 agents vérifiés ({dossier.latencyMs} ms)
                 </p>
                 <ul className="space-y-1.5">
                   {AGENT_TRACE.map((step) => (
@@ -161,7 +166,7 @@ export function ArchitectureShowcase({ dossier }: ArchitectureShowcaseProps) {
             <div
               role="tablist"
               aria-label="Artefacts du dossier d'architecture"
-              className="flex flex-wrap items-center gap-1 border-b border-[var(--border)] bg-[var(--bg-chrome)] px-4 py-2.5"
+              className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg-chrome)] px-4 py-2.5"
             >
               {TABS.map((tab, idx) => {
                 const Icon = tab.icon;
@@ -181,13 +186,13 @@ export function ArchitectureShowcase({ dossier }: ArchitectureShowcaseProps) {
                     onClick={() => setActiveTab(tab.id)}
                     onKeyDown={(e) => handleTabKeyDown(e, idx)}
                     className={cn(
-                      "inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium active:scale-[0.98]",
+                      "inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.98] sm:min-h-[34px]",
                       selected
                         ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
                         : "text-[var(--ink-secondary)] hover:bg-[var(--bg-pill)] hover:text-[var(--ink)]"
                     )}
                   >
-                    <Icon className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -202,6 +207,64 @@ export function ArchitectureShowcase({ dossier }: ArchitectureShowcaseProps) {
               className="flex-1 p-4 sm:p-6"
             >
               {activeTab === "mcd" && <MeriseMcdBlueprint />}
+
+              {activeTab === "arch" && (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-rail)] p-4">
+                    <p className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--accent)]">
+                      Agent 05 · Blueprint Technique &amp; Cache
+                    </p>
+                    <h3 className="mt-1 font-display text-sm font-semibold text-[var(--ink)]">
+                      {dossier.architectureStyle}
+                    </h3>
+                    <p className="mt-2 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                      <strong className="font-semibold text-[var(--ink)]">
+                        Stratégie Redis :
+                      </strong>{" "}
+                      {dossier.cachingStrategy}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {dossier.techLayers.map((item) => (
+                      <div
+                        key={item.layer}
+                        className="rounded-xl border border-[var(--border)] bg-[var(--bg-rail)] p-3.5"
+                      >
+                        <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--accent)]">
+                          {item.layer}
+                        </div>
+                        <div className="mt-0.5 font-display text-xs font-semibold text-[var(--ink)]">
+                          {item.technology}
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                          {item.rationale}
+                        </p>
+                        <p className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
+                          Écarté : {item.rejectedAlternative}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === "ready_to_code" && (
+                <div>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                      AGENTS.md · CLAUDE.md · ARCHITECTURE.md · prisma/schema.prisma · openapi.yaml
+                    </span>
+                    <CopyButton
+                      value={dossier.readyToCodeSnippet}
+                      label="Copier AGENTS.md"
+                    />
+                  </div>
+                  <pre className="max-h-[360px] overflow-auto rounded-xl border border-[var(--border)] bg-[var(--bg-code)] p-4 font-mono text-xs leading-relaxed text-[var(--ink-code)]">
+                    {dossier.readyToCodeSnippet}
+                  </pre>
+                </div>
+              )}
 
               {activeTab === "sql" && (
                 <div>
