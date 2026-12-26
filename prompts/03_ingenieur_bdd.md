@@ -22,16 +22,18 @@ Tu renvoies le script complet corrigé, exécutable sans aucune erreur.
 7. ENUM : remplacer par TEXT CHECK (col IN ('valeur1','valeur2')), avec les mêmes valeurs.
 8. Date : TEXT DEFAULT CURRENT_TIMESTAMP.
 9. Index : instruction CREATE INDEX séparée, après la table (pas de INDEX ou KEY dans CREATE TABLE).
+10. **Ordre strict dans CREATE TABLE (SQLite)** : déclarer TOUTES les colonnes d'abord, puis TOUTES les contraintes de table (`PRIMARY KEY (...)`, `FOREIGN KEY (...)`, `UNIQUE (...)`) à la fin du bloc `CREATE TABLE` — ne jamais intercaler une colonne après une contrainte `FOREIGN KEY`.
 ### Relations
-10. Créer les tables parentes avant les tables enfants.
-11. Chaque clé étrangère vise une table existante et une colonne PRIMARY KEY ou UNIQUE.
-12. La clé étrangère a le même type que la colonne visée.
-13. Association N-N : table associative avec les deux clés étrangères, une clé primaire
+11. Créer les tables parentes avant les tables enfants (en cas de cycle, déclarer la clé étrangère nullable sur la relation de retour).
+12. Chaque clé étrangère vise une table existante et une colonne PRIMARY KEY ou UNIQUE.
+13. La clé étrangère a le même type que la colonne visée.
+14. Association N-N : table associative avec les deux clés étrangères, une clé primaire
     composée et les attributs portés par l'association.
-14. ON DELETE CASCADE pour les lignes qui n'existent pas sans leur parent (ligne de commande).
+15. ON DELETE CASCADE pour les lignes qui n'existent pas sans leur parent (ligne de commande).
     ON DELETE RESTRICT pour les données à préserver (client ayant des commandes).
-### Nommage
-15. snake_case ASCII, sans accents, sans espaces, sans mots réservés (order, group, table).
+### Nommage & Compatibilité seed.sql
+16. snake_case ASCII, sans accents, sans espaces, sans mots réservés (order, group, table).
+17. Conserver exactement les noms de tables et de colonnes attendus par `seed.sql`.
 
 ## 4. Format de sortie
 - Uniquement du SQL : les instructions CREATE TABLE et CREATE INDEX, terminées par un point-virgule.
