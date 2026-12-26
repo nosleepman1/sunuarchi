@@ -1,8 +1,13 @@
 pub mod merise_svg;
 pub mod mermaid;
 pub mod plantuml;
+pub mod ready_to_code;
 pub mod sql_gen;
 pub mod staruml;
+
+pub use ready_to_code::{
+    generate_ready_to_code_pack, write_ready_to_code_pack, ReadyToCodeFile, ReadyToCodePack,
+};
 
 use crate::model::{GeneratedArtifacts, ProjectModel};
 
@@ -145,6 +150,8 @@ mod tests {
             sequence_flows: vec![],
             api_endpoints: vec![],
             sprints: vec![],
+            team_members: vec![],
+            tech_architecture: None,
             clarification_questions: vec![],
         }
     }
