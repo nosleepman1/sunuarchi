@@ -14,7 +14,7 @@ pub mod commands;
 pub mod state;
 
 use state::DesktopState;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 /// Démarre l'application Desktop Tauri v2 avec l'état partagé [`DesktopState`]
 /// résolu dans les répertoires natifs OS (`app_local_data_dir`, `resource_dir`)
@@ -31,12 +31,22 @@ pub fn run() {
             let resource_dir = app.path().resource_dir().ok();
             let desktop_state = DesktopState::initialize_with_paths(app_data_dir, resource_dir)
                 .map_err(|err| Box::new(err) as Box<dyn std::error::Error>)?;
+            let mut stream_rx = desktop_state.engine.subscribe_stream();
+            let app_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                while let Ok(event) = stream_rx.recv().await {
+                    let _ = app_handle.emit("sunuarchi://stream", &event);
+                }
+            });
             app.manage(desktop_state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::analysis::discover_requirements,
             commands::analysis::analyze_need,
             commands::analysis::refine_project,
+            commands::analysis::assign_team_to_project,
+            commands::analysis::generate_tech_architecture,
             commands::oauth::start_github_device_flow,
             commands::oauth::poll_github_device_flow,
             commands::oauth::list_github_repos,
@@ -48,6 +58,12 @@ pub fn run() {
             commands::projects::load_project_bundle,
             commands::projects::rename_project,
             commands::projects::delete_project,
+            commands::remote::get_remote_status,
+            commands::remote::start_remote_server,
+            commands::remote::stop_remote_server,
+            commands::remote::revoke_remote_sessions,
+            commands::remote::start_remote_tunnel,
+            commands::remote::stop_remote_tunnel,
             commands::settings::get_api_settings,
             commands::settings::save_api_settings,
             commands::settings::test_llm_provider,
@@ -55,6 +71,8 @@ pub fn run() {
             commands::sync::get_connectors_status,
             commands::sync::sync_connectors,
             commands::sync::export_artifacts_to_disk,
+            commands::sync::build_ready_to_code_pack,
+            commands::sync::export_ready_to_code_pack,
             commands::voice::transcribe_voice,
         ])
         .run(tauri::generate_context!())
