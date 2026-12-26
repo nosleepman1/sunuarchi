@@ -62,6 +62,41 @@ export function buildPrintableDossierHtml(bundle: AnalysisBundle): string {
     )
     .join("");
 
+  const techSectionHtml = model.tech_architecture
+    ? (() => {
+        const ta = model.tech_architecture;
+        const layerRows = ta.layers
+          .map(
+            (l) =>
+              `<tr><td><strong>${escapeHtml(l.layer)}</strong></td><td><code>${escapeHtml(l.technology)}</code></td><td>${escapeHtml(l.justification || l.purpose)}</td><td>${escapeHtml(l.rejected_alternative)}</td></tr>`
+          )
+          .join("");
+        const adrRows = ta.adrs
+          .map(
+            (a) =>
+              `<li><strong>${escapeHtml(a.id)} — ${escapeHtml(a.title)} :</strong> ${escapeHtml(a.decision)} <span class="muted">(${escapeHtml(a.rationale)})</span></li>`
+          )
+          .join("");
+        const hostingRows = ta.hosting_estimates
+          .map(
+            (h) =>
+              `<tr><td><strong>${escapeHtml(h.environment)}</strong></td><td>${escapeHtml(h.provider_stack)}</td><td class="num">${escapeHtml(h.monthly_fcfa || h.monthly_usd)}</td></tr>`
+          )
+          .join("");
+        return `
+        <h2>6. Architecture Technique, Stack &amp; Infrastructure</h2>
+        <p><strong>Style retenu :</strong> ${escapeHtml(ta.architecture_style)} (${escapeHtml(ta.code_organization)})</p>
+        <p class="muted">${escapeHtml(ta.architecture_rationale)}</p>
+        <table>
+          <thead><tr><th>Couche</th><th>Technologie</th><th>Justification</th><th>Alternative écartée</th></tr></thead>
+          <tbody>${layerRows}</tbody>
+        </table>
+        <p><strong>Stratégie de cache :</strong> ${escapeHtml(ta.caching_strategy)}</p>
+        ${adrRows ? `<h3>Architecture Decision Records (ADR)</h3><ul>${adrRows}</ul>` : ""}
+        ${hostingRows ? `<h3>Hébergement mensuel estimé</h3><table><thead><tr><th>Palier</th><th>Stack Cloud / VPS</th><th class="num">Coût mensuel</th></tr></thead><tbody>${hostingRows}</tbody></table>` : ""}`;
+      })()
+    : "";
+
   return `<!doctype html>
 <html lang="fr">
 <head>
@@ -129,6 +164,7 @@ export function buildPrintableDossierHtml(bundle: AnalysisBundle): string {
 
   <h2>5. Plan de Sprints Agile</h2>
   ${sprintBlocks}
+  ${techSectionHtml}
 </body>
 </html>`;
 }
