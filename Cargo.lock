@@ -3190,7 +3190,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "sunuarchi-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -3213,7 +3213,7 @@ dependencies = [
 
 [[package]]
 name = "sunuarchi-desktop"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "dotenvy",
@@ -3229,7 +3229,7 @@ dependencies = [
 
 [[package]]
 name = "sunuarchi-mcp"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dotenvy",
  "serde",
@@ -3240,7 +3240,7 @@ dependencies = [
 
 [[package]]
 name = "sunuarchi-server"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",

@@ -2,7 +2,7 @@
   "name": "sunuarchi-vscode",
   "displayName": "SunuArchi — Atelier Multi-Agents GL",
   "description": "Génère MCD Merise SVG, UML Mermaid, PlantUML, StarUML (.mdj), SQLite validé et synchronise vos sprints Trello/ClickUp/GitHub/Slack/Gmail directement depuis VS Code.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "aube-dor-isi-km",
   "license": "MIT",
   "repository": {
