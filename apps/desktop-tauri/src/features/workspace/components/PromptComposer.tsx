@@ -27,6 +27,8 @@ interface PromptComposerProps {
   onSelectProvider: (kind: ProviderKind | null) => void;
   refiningProjectName?: string | null;
   onExitRefineMode?: () => void;
+  interactiveDiscovery?: boolean;
+  onToggleInteractiveDiscovery?: () => void;
 }
 
 export const SCENARIO_PRESETS: readonly {
@@ -36,18 +38,18 @@ export const SCENARIO_PRESETS: readonly {
   prompt: string;
 }[] = [
   {
+    tag: "PropTech & Social",
+    label: "Gestion Locative · Réseau Social",
+    summary: "Publications biens, likes, modération, recommandation, baux, cautions & incidents photo",
+    prompt:
+      "Application de gestion locative qui se comporte comme un réseau social : les propriétaires publient leurs biens, les utilisateurs réagissent (likes, commentaires), un admin modère les contenus et pilote la mise en avant avec un système de recommandation. Discussion directe pour location/vente, gestion complète des contrats, baux, cautions, paiements et quittances, plus signalements d'incidents avec photo envoyée au bailleur.",
+  },
+  {
     tag: "E-Commerce",
     label: "Boutique Wave · Stock & Crédit",
     summary: "Produits, ventes comptant/crédit, Wave & Orange Money",
     prompt:
       "Application de gestion pour une boutique à Keur Massar : suivi des produits et stocks, ventes au comptant ou à crédit client, paiements Wave et Orange Money, génération de reçus et alertes de rupture.",
-  },
-  {
-    tag: "Santé",
-    label: "Pharmacies de Garde · Dakar",
-    summary: "Disponibilité médicaments, ordonnances & réservations",
-    prompt:
-      "Plateforme de localisation des pharmacies de garde à Dakar avec recherche de disponibilité de médicaments, réservation en ligne, suivi d'ordonnances et paiement mobile.",
   },
   {
     tag: "Éducation",
@@ -73,6 +75,8 @@ export function PromptComposer({
   onSelectProvider,
   refiningProjectName,
   onExitRefineMode,
+  interactiveDiscovery = false,
+  onToggleInteractiveDiscovery,
 }: PromptComposerProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -232,8 +236,8 @@ export function PromptComposer({
       )}
 
       {/* Calm Inner Action Bar */}
-      <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5">
-        <div className="flex items-center gap-1">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             disabled={isLoading || isTranscribing}
@@ -276,7 +280,10 @@ export function PromptComposer({
             <Paperclip className="h-3.5 w-3.5" />
           </button>
 
-          <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-[var(--border)]" />
+          <span
+            aria-hidden="true"
+            className="mx-0.5 h-3.5 w-px bg-[var(--border)]"
+          />
 
           <div className="relative flex items-center">
             <select
@@ -311,6 +318,35 @@ export function PromptComposer({
             </select>
             <ChevronDown className="pointer-events-none absolute right-2 h-3 w-3 text-[var(--ink-faint)]" />
           </div>
+
+          {!refiningProjectName && onToggleInteractiveDiscovery && (
+            <>
+              <span
+                aria-hidden="true"
+                className="mx-0.5 h-3.5 w-px bg-[var(--border)]"
+              />
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={onToggleInteractiveDiscovery}
+                title="Lorsque activé, l'agent pose d'abord 3 à 5 questions à choix multiple (style Claude Code) avant de générer l'architecture"
+                className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+                  interactiveDiscovery
+                    ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                    : "border-transparent bg-[var(--bg-subtle)] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    interactiveDiscovery
+                      ? "bg-[var(--accent)]"
+                      : "bg-[var(--ink-faint)]"
+                  }`}
+                />
+                <span>Cadrage Q&amp;R</span>
+              </button>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -321,7 +357,11 @@ export function PromptComposer({
             type="button"
             disabled={!canSubmit}
             onClick={onSubmit}
-            title="Lancer les 4 agents (Ctrl+Entrée)"
+            title={
+              !refiningProjectName && interactiveDiscovery
+                ? "Lancer le cadrage interactif Q&R (Ctrl+Entrée)"
+                : "Lancer les agents (Ctrl+Entrée)"
+            }
             aria-label="Lancer l'analyse"
             className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)] transition-[transform,background-color] duration-150 hover:bg-[var(--btn-solid-hover)] active:scale-[0.94] disabled:cursor-not-allowed disabled:opacity-30"
           >
