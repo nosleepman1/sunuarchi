@@ -7,12 +7,16 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sunuarchi_core::{CoreResult, LocalStore, MultiLlmRouter, PromptLoader, SunuArchiEngine};
+use sunuarchi_core::{
+    CoreResult, LocalStore, MultiLlmRouter, PromptLoader, RemoteController, SunuArchiEngine,
+};
 
 /// État global injecté par Tauri dans chaque commande IPC via `tauri::State<'_, DesktopState>`.
 pub struct DesktopState {
-    /// Moteur multi-agents 100 % Rust partagé en mémoire.
-    pub engine: SunuArchiEngine,
+    /// Moteur multi-agents 100 % Rust partagé en mémoire (avec bus temps réel).
+    pub engine: Arc<SunuArchiEngine>,
+    /// Contrôleur du serveur Remote Control (QR Code Wi-Fi + SSE + Tunnel HTTPS optionnel).
+    pub remote: RemoteController,
     /// Dossier local où sont écrits les exports de diagrammes et fichiers Dry-Run.
     pub export_dir: PathBuf,
     /// Racine contenant `prompts/*.md` et `knowledge/*.md` (monorepo en dev ou ressources Tauri installées).
@@ -65,11 +69,17 @@ impl DesktopState {
         };
 
         let router = Arc::new(MultiLlmRouter::from_env());
-        let engine = SunuArchiEngine::new(router, PromptLoader::new(&workspace_root), store);
+        let engine = Arc::new(SunuArchiEngine::new(
+            router,
+            PromptLoader::new(&workspace_root),
+            store,
+        ));
+        let remote = RemoteController::new(Arc::clone(&engine));
         let export_dir = data_dir.join("exports");
 
         Ok(Self {
             engine,
+            remote,
             export_dir,
             workspace_root,
             data_dir,
@@ -88,8 +98,11 @@ impl DesktopState {
             .map(Path::to_path_buf)
             .unwrap_or_else(|| export_dir.clone());
         let env_path = data_dir.join(".env");
+        let engine = Arc::new(engine);
+        let remote = RemoteController::new(Arc::clone(&engine));
         Self {
             engine,
+            remote,
             export_dir,
             workspace_root,
             data_dir,

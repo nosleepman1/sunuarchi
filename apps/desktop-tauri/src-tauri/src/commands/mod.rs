@@ -11,11 +11,15 @@
 pub mod analysis;
 pub mod oauth;
 pub mod projects;
+pub mod remote;
 pub mod settings;
 pub mod sync;
 pub mod voice;
 
-pub use analysis::{analyze_need, refine_project};
+pub use analysis::{
+    analyze_need, assign_team_to_project, discover_requirements, generate_tech_architecture,
+    refine_project,
+};
 pub use oauth::{
     list_github_repos, poll_github_device_flow, start_github_device_flow, start_trello_local_oauth,
     GitHubDeviceFlowStart, GitHubDevicePollResult, GitHubRepoChoice, TrelloLocalOAuthSession,
@@ -24,9 +28,16 @@ pub use projects::{
     delete_project, get_project_artifacts, get_providers, list_project_tasks, list_projects,
     load_project_bundle, rename_project,
 };
+pub use remote::{
+    get_remote_status, revoke_remote_sessions, start_remote_server, start_remote_tunnel,
+    stop_remote_server, stop_remote_tunnel,
+};
 pub use settings::{
     check_ollama_local, get_api_settings, save_api_settings, test_llm_provider, ApiSettingItem,
     SettingsSnapshot,
 };
-pub use sync::{export_artifacts_to_disk, get_connectors_status, sync_connectors, ExportSummary};
+pub use sync::{
+    build_ready_to_code_pack, export_artifacts_to_disk, export_ready_to_code_pack,
+    get_connectors_status, sync_connectors, ExportSummary,
+};
 pub use voice::transcribe_voice;

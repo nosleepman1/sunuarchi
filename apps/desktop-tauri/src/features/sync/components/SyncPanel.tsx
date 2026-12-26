@@ -31,12 +31,12 @@ const TARGET_OPTIONS: readonly {
   {
     id: "trello",
     label: "Trello",
-    desc: "Crée le Board, les colonnes par Sprint et les Cartes",
+    desc: "Crée le Board, les colonnes par Sprint, labels Epics, Checklists et membres",
   },
   {
     id: "click_up",
     label: "ClickUp",
-    desc: "Crée les tâches ClickUp avec priorités, tags de sprint et estimations",
+    desc: "Crée les tâches ClickUp avec Checklists, Story Points et assignation par email",
   },
   {
     id: "git_hub_issues",
@@ -69,6 +69,7 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
     "gmail",
   ]);
   const [gmailRecipient, setGmailRecipient] = useState("");
+  const [dispatchToAssignees, setDispatchToAssignees] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [outcomes, setOutcomes] = useState<SyncOutcome[]>([]);
   const [exportResult, setExportResult] = useState<ExportSummary | null>(null);
@@ -90,7 +91,8 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
       const result = await syncExternalConnectors(
         bundle,
         selected,
-        gmailRecipient || null
+        gmailRecipient || null,
+        dispatchToAssignees
       );
       setOutcomes(result);
     } catch (err) {
@@ -182,18 +184,32 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
           </div>
 
           {selected.includes("gmail") && (
-            <div className="mt-3">
-              <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[var(--ink-muted)]">
-                <Mail className="h-3.5 w-3.5" /> Destinataire Gmail (optionnel —
-                par défaut GMAIL_USER)
+            <div className="mt-3 space-y-2">
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[var(--ink-muted)]">
+                  <Mail className="h-3.5 w-3.5" /> Destinataire Gmail (optionnel —
+                  par défaut GMAIL_USER)
+                </label>
+                <input
+                  type="email"
+                  value={gmailRecipient}
+                  onChange={(e) => setGmailRecipient(e.target.value)}
+                  placeholder="client@exemple.sn"
+                  className="w-full max-w-md rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--accent)] focus:bg-[var(--bg-panel)] focus:outline-none"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
+                <input
+                  type="checkbox"
+                  checked={dispatchToAssignees}
+                  onChange={(e) => setDispatchToAssignees(e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+                <span>
+                  Envoyer aussi une feuille de route individuelle par email à
+                  chaque membre assigné
+                </span>
               </label>
-              <input
-                type="email"
-                value={gmailRecipient}
-                onChange={(e) => setGmailRecipient(e.target.value)}
-                placeholder="client@exemple.sn"
-                className="w-full max-w-md rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--accent)] focus:bg-[var(--bg-panel)] focus:outline-none"
-              />
             </div>
           )}
 

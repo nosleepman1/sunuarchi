@@ -45,12 +45,76 @@ export const ArtifactRecordSchema = z.object({
 
 export type ArtifactRecord = z.infer<typeof ArtifactRecordSchema>;
 
+export const TechLayerChoiceSchema = z.object({
+  layer: z.string(),
+  technology: z.string(),
+  purpose: z.string().default(""),
+  justification: z.string().default(""),
+  rejected_alternative: z.string().default(""),
+  optional: z.boolean().default(false),
+});
+
+export type TechLayerChoice = z.infer<typeof TechLayerChoiceSchema>;
+
+export const ArchitectureDecisionRecordSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  decision: z.string().default(""),
+  rationale: z.string().default(""),
+  trade_off: z.string().default(""),
+});
+
+export type ArchitectureDecisionRecord = z.infer<
+  typeof ArchitectureDecisionRecordSchema
+>;
+
+export const InfraHostingEstimateSchema = z.object({
+  environment: z.string(),
+  provider_stack: z.string(),
+  monthly_usd: z.string().default(""),
+  monthly_fcfa: z.string().default(""),
+  notes: z.string().default(""),
+});
+
+export type InfraHostingEstimate = z.infer<typeof InfraHostingEstimateSchema>;
+
+export const TechArchitectureSchema = z.object({
+  architecture_style: z.string(),
+  architecture_rationale: z.string().default(""),
+  code_organization: z.string().default(""),
+  folder_tree: z.string().default(""),
+  layers: z.array(TechLayerChoiceSchema).default([]),
+  caching_strategy: z.string().default(""),
+  security_controls: z.array(z.string()).default([]),
+  scalability_notes: z.array(z.string()).default([]),
+  adrs: z.array(ArchitectureDecisionRecordSchema).default([]),
+  hosting_estimates: z.array(InfraHostingEstimateSchema).default([]),
+  architecture_mermaid: z.string().default(""),
+});
+
+export type TechArchitecture = z.infer<typeof TechArchitectureSchema>;
+
+export const TeamMemberSchema = z.object({
+  name: z.string(),
+  email: z.string(),
+  role: z.string().default("Fullstack"),
+});
+
+export type TeamMember = z.infer<typeof TeamMemberSchema>;
+
 export const SprintTaskSchema = z.object({
+  key: z.string().default(""),
+  epic: z.string().default(""),
+  task_type: z.string().default("backend"),
   title: z.string(),
   user_story: z.string(),
   priority: z.enum(["P0", "P1", "P2"]),
   hours: z.number(),
+  story_points: z.number().default(0),
   role: z.string(),
+  assignee_email: z.string().default(""),
+  subtasks: z.array(z.string()).default([]),
+  dependencies: z.array(z.string()).default([]),
   acceptance_criteria: z.array(z.string()).default([]),
 });
 
@@ -118,6 +182,8 @@ export const ProjectModelSchema = z.object({
     )
     .default([]),
   sprints: z.array(SprintSchema).default([]),
+  team_members: z.array(TeamMemberSchema).default([]),
+  tech_architecture: TechArchitectureSchema.nullable().optional().default(null),
   clarification_questions: z.array(z.string()).default([]),
 });
 
@@ -217,6 +283,23 @@ export const ExportSummarySchema = z.object({
 
 export type ExportSummary = z.infer<typeof ExportSummarySchema>;
 
+export const ReadyToCodeFileSchema = z.object({
+  path: z.string(),
+  description: z.string(),
+  language: z.string(),
+  content: z.string(),
+});
+
+export type ReadyToCodeFile = z.infer<typeof ReadyToCodeFileSchema>;
+
+export const ReadyToCodePackSchema = z.object({
+  project_slug: z.string(),
+  project_name: z.string(),
+  files: z.array(ReadyToCodeFileSchema),
+});
+
+export type ReadyToCodePack = z.infer<typeof ReadyToCodePackSchema>;
+
 export const ApiSettingItemSchema = z.object({
   key: z.string(),
   label: z.string(),
@@ -302,3 +385,91 @@ export const TrelloLocalOAuthSessionSchema = z.object({
 export type TrelloLocalOAuthSession = z.infer<
   typeof TrelloLocalOAuthSessionSchema
 >;
+
+export const RemoteStatusSchema = z.object({
+  running: z.boolean(),
+  port: z.number(),
+  lan_ip: z.string(),
+  local_url: z.string(),
+  pair_url: z.string(),
+  tunnel_url: z.string().nullable(),
+  tunnel_active: z.boolean(),
+  cloudflared_available: z.boolean(),
+  qr_svg: z.string(),
+});
+
+export type RemoteStatus = z.infer<typeof RemoteStatusSchema>;
+
+export const StreamEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("run_started"),
+    run_id: z.string(),
+    mode: z.enum(["analyze", "refine"]),
+    project_id: z.string().nullable().optional(),
+    prompt: z.string(),
+    source: z.string(),
+    started_at: z.string(),
+  }),
+  z.object({
+    type: z.literal("stage_started"),
+    run_id: z.string(),
+    agent: z.string(),
+    tool: z.string(),
+    label: z.string(),
+  }),
+  z.object({
+    type: z.literal("stage_completed"),
+    run_id: z.string(),
+    step: AgentStepLogSchema,
+  }),
+  z.object({
+    type: z.literal("run_completed"),
+    run_id: z.string(),
+    bundle: AnalysisBundleSchema,
+  }),
+  z.object({
+    type: z.literal("run_failed"),
+    run_id: z.string(),
+    message: z.string(),
+  }),
+]);
+
+export const DiscoveryOptionSchema = z.object({
+  label: z.string(),
+  recommended: z.boolean().default(false),
+  impact: z.string().default(""),
+});
+
+export type DiscoveryOption = z.infer<typeof DiscoveryOptionSchema>;
+
+export const DiscoveryQuestionSchema = z.object({
+  id: z.string(),
+  category: z.string().default("Architecture"),
+  question: z.string(),
+  multi_select: z.boolean().default(false),
+  options: z.array(DiscoveryOptionSchema).default([]),
+  allow_custom: z.boolean().default(true),
+});
+
+export type DiscoveryQuestion = z.infer<typeof DiscoveryQuestionSchema>;
+
+export const DiscoveryAnswerSchema = z.object({
+  question_id: z.string(),
+  question: z.string(),
+  selected_options: z.array(z.string()).default([]),
+  custom_answer: z.string().default(""),
+});
+
+export type DiscoveryAnswer = z.infer<typeof DiscoveryAnswerSchema>;
+
+export const DiscoveryRoundSchema = z.object({
+  ready_to_build: z.boolean().default(false),
+  summary: z.string().default(""),
+  detected_complexity: z.string().default("Standard"),
+  questions: z.array(DiscoveryQuestionSchema).default([]),
+  assumptions: z.array(z.string()).default([]),
+});
+
+export type DiscoveryRound = z.infer<typeof DiscoveryRoundSchema>;
+
+export type StreamEvent = z.infer<typeof StreamEventSchema>;

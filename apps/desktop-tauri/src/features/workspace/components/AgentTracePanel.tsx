@@ -12,6 +12,7 @@ import type { AgentStepLog } from "../../../shared/schemas/sunuarchi";
 
 interface AgentTracePanelProps {
   logs: AgentStepLog[];
+  liveCurrentStage?: string | null;
   providerUsed: string | null;
   clarifications: string[];
   isLoading: boolean;
@@ -19,13 +20,15 @@ interface AgentTracePanelProps {
 
 const RUNNING_STAGES = [
   "Orchestrateur · garde-fou & cadrage GL",
-  "Architecte GL · modèle JSON Merise & UML",
+  "Architecte GL · modèle 3FN Merise & UML",
   "Ingénieur BDD · validation sandbox SQLite",
-  "Gestion & Ops · sprints & chiffrage FCFA",
+  "Gestion & Ops · sprints, sous-tâches & FCFA",
+  "Architecte Technique · stack, cache Redis & ADR",
 ] as const;
 
 export function AgentTracePanel({
   logs,
+  liveCurrentStage,
   providerUsed,
   clarifications,
   isLoading,
@@ -57,7 +60,7 @@ export function AgentTracePanel({
             )}
             <span className="truncate text-[var(--ink)]">
               {isLoading
-                ? "Exécution des 4 agents…"
+                ? liveCurrentStage ?? "Exécution des 5 agents…"
                 : `${logs.length} étapes vérifiées`}
             </span>
             {providerUsed && !isLoading && (
@@ -75,7 +78,7 @@ export function AgentTracePanel({
 
         {(expanded || isLoading) && (
           <div className="mt-2.5 ml-2 border-l border-[var(--border-strong)] pl-3.5">
-            {isLoading ? (
+            {isLoading && logs.length === 0 && !liveCurrentStage ? (
               <ul className="space-y-2 py-0.5">
                 {RUNNING_STAGES.map((stage) => (
                   <li
@@ -119,6 +122,12 @@ export function AgentTracePanel({
                     </span>
                   </li>
                 ))}
+                {isLoading && liveCurrentStage && (
+                  <li className="animate-fade-in flex items-center gap-2 text-xs font-medium text-[var(--accent)]">
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    <span>{liveCurrentStage}</span>
+                  </li>
+                )}
               </ul>
             )}
           </div>
