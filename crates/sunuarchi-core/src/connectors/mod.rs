@@ -56,6 +56,10 @@ pub struct SyncRequest {
     pub confirmed: bool,
     /// Destinataire Gmail optionnel (sinon `GMAIL_USER` par défaut).
     pub gmail_recipient: Option<String>,
+    /// Si `true`, envoie aussi une feuille de route personnalisée par email à chaque
+    /// développeur assigné sur les tickets (`assignee_email`).
+    #[serde(default)]
+    pub dispatch_to_assignees: bool,
 }
 
 /// Résultat d'exécution d'un connecteur externe (mode `"live"` ou `"dry_run"`).
@@ -168,7 +172,13 @@ pub async fn execute_sync(
     }
 
     if request.targets.contains(&SyncTarget::Gmail) {
-        let out = gmail::sync_gmail(bundle, request.gmail_recipient.as_deref(), export_dir).await;
+        let out = gmail::sync_gmail(
+            bundle,
+            request.gmail_recipient.as_deref(),
+            request.dispatch_to_assignees,
+            export_dir,
+        )
+        .await;
         outcomes.push(out);
     }
 
@@ -219,6 +229,8 @@ mod tests {
             sequence_flows: vec![],
             api_endpoints: vec![],
             sprints: vec![],
+            team_members: vec![],
+            tech_architecture: None,
             clarification_questions: vec![],
         };
         enrich_sprints_and_endpoints(&mut model);
@@ -253,6 +265,7 @@ mod tests {
                 targets: vec![SyncTarget::Trello],
                 confirmed: false,
                 gmail_recipient: None,
+                dispatch_to_assignees: false,
             },
             dir.path(),
         )
@@ -271,6 +284,7 @@ mod tests {
                 targets: vec![SyncTarget::ClickUp],
                 confirmed: false,
                 gmail_recipient: None,
+                dispatch_to_assignees: false,
             },
             dir.path(),
         )
@@ -295,6 +309,7 @@ mod tests {
                 ],
                 confirmed: true,
                 gmail_recipient: Some("equipe@exemple.sn".to_string()),
+                dispatch_to_assignees: false,
             },
             dir.path(),
         )
@@ -336,7 +351,8 @@ mod tests {
         assert_eq!(
             first_json["name"],
             format!(
-                "[S{}][{}] {}",
+                "[{}] [S{}][{}] {}",
+                first_task.key,
                 first_sprint.number,
                 first_task.priority.as_str(),
                 first_task.title

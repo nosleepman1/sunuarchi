@@ -1,6 +1,7 @@
-//! Connecteur **ClickUp REST API v2** avec validation stricte de `list_id`
-//! et bascule automatique en mode *Dry-Run* local.
+//! Connecteur **ClickUp REST API v2** avec résolution automatique des assignés par e-mail,
+//! création des checklists natives, validation stricte de `list_id` et bascule *Dry-Run*.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -25,12 +26,8 @@ pub(crate) enum ClickUpPushError {
     },
 }
 
-/// Pousse les Sprints et User Stories vers une liste **ClickUp** via l'API REST v2.
-///
-/// Si `CLICKUP_API_TOKEN` ou `CLICKUP_LIST_ID` manquent, si `list_id` est invalide,
-/// ou si le premier appel HTTP échoue, bascule automatiquement en mode *Dry-Run* et écrit
-/// `<slug>_clickup_tasks.json` dans `export_dir`. Si une erreur survient après la création
-/// d'au moins une tâche, retourne un résultat `mode: "partial"`.
+/// Pousse les Sprints, Epics, Checklists et assignations par e-mail vers une liste **ClickUp**
+/// via l'API REST v2.
 pub(crate) async fn sync_clickup(bundle: &AnalysisBundle, export_dir: &Path) -> SyncOutcome {
     let token = non_empty_env("CLICKUP_API_TOKEN");
     let list_id = non_empty_env("CLICKUP_LIST_ID");
@@ -123,6 +120,36 @@ pub fn is_valid_list_id(list_id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+async fn resolve_clickup_members_by_email(client: &Client, api_token: &str) -> HashMap<String, i64> {
+    let mut map = HashMap::new();
+    let Ok(resp) = client
+        .get("https://api.clickup.com/api/v2/team")
+        .timeout(Duration::from_secs(10))
+        .header("Authorization", api_token)
+        .send()
+        .await
+    else {
+        return map;
+    };
+    let Ok(body) = resp.json::<Value>().await else {
+        return map;
+    };
+    if let Some(teams) = body["teams"].as_array() {
+        for team in teams {
+            if let Some(members) = team["members"].as_array() {
+                for m in members {
+                    if let (Some(email), Some(id)) =
+                        (m["user"]["email"].as_str(), m["user"]["id"].as_i64())
+                    {
+                        map.insert(email.trim().to_lowercase(), id);
+                    }
+                }
+            }
+        }
+    }
+    map
+}
+
 async fn push_live(
     api_token: &str,
     list_id: &str,
@@ -135,6 +162,7 @@ async fn push_live(
     }
 
     let client = Client::new();
+    let member_ids = resolve_clickup_members_by_email(&client, api_token).await;
     let endpoint = format!("https://api.clickup.com/api/v2/list/{list_id}/task");
     let total: usize = bundle.model.sprints.iter().map(|s| s.tasks.len()).sum();
     let mut created = 0_usize;
@@ -142,7 +170,11 @@ async fn push_live(
 
     for sprint in &bundle.model.sprints {
         for task in &sprint.tasks {
-            let task_payload = build_clickup_task_payload(&bundle.model.name, sprint.number, task);
+            let assignee_id = member_ids
+                .get(&task.assignee_email.trim().to_lowercase())
+                .copied();
+            let task_payload =
+                build_clickup_task_payload(&bundle.model.name, sprint.number, task, assignee_id);
             let resp = match client
                 .post(&endpoint)
                 .timeout(Duration::from_secs(15))
@@ -163,9 +195,19 @@ async fn push_live(
                 return Err(classify_push_error(created, total, first_task_url, msg));
             }
 
-            if first_task_url.is_none() {
-                if let Ok(body) = resp.json::<Value>().await {
+            if let Ok(body) = resp.json::<Value>().await {
+                if first_task_url.is_none() {
                     first_task_url = body["url"].as_str().map(String::from);
+                }
+                if let Some(task_id) = body["id"].as_str() {
+                    let items = if !task.subtasks.is_empty() {
+                        &task.subtasks
+                    } else {
+                        &task.acceptance_criteria
+                    };
+                    if !items.is_empty() {
+                        attach_clickup_checklist(&client, api_token, task_id, items).await;
+                    }
                 }
             }
             created += 1;
@@ -174,6 +216,42 @@ async fn push_live(
 
     let url = first_task_url.unwrap_or_else(|| format!("https://app.clickup.com/list/{list_id}"));
     Ok((url, created))
+}
+
+async fn attach_clickup_checklist(
+    client: &Client,
+    api_token: &str,
+    task_id: &str,
+    items: &[String],
+) {
+    let url = format!("https://api.clickup.com/api/v2/task/{task_id}/checklist");
+    let Ok(resp) = client
+        .post(&url)
+        .timeout(Duration::from_secs(10))
+        .header("Authorization", api_token)
+        .json(&json!({ "name": "Sous-tâches" }))
+        .send()
+        .await
+    else {
+        return;
+    };
+    let Ok(body) = resp.json::<Value>().await else {
+        return;
+    };
+    let Some(checklist_id) = body["checklist"]["id"].as_str() else {
+        return;
+    };
+    for item in items.iter().take(6) {
+        let item_url =
+            format!("https://api.clickup.com/api/v2/checklist/{checklist_id}/checklist_item");
+        let _ = client
+            .post(&item_url)
+            .timeout(Duration::from_secs(8))
+            .header("Authorization", api_token)
+            .json(&json!({ "name": item }))
+            .send()
+            .await;
+    }
 }
 
 fn classify_push_error(
@@ -202,19 +280,25 @@ pub fn build_clickup_export_json(bundle: &AnalysisBundle) -> String {
         .iter()
         .flat_map(|sprint| {
             sprint.tasks.iter().map(move |task| {
-                build_clickup_task_payload(&bundle.model.name, sprint.number, task)
+                build_clickup_task_payload(&bundle.model.name, sprint.number, task, None)
             })
         })
         .collect();
 
     serde_json::to_string_pretty(&json!({
         "project": bundle.model.name,
+        "team_members": bundle.model.team_members,
         "tasks": tasks
     }))
     .unwrap_or_else(|_| "{}".to_string())
 }
 
-fn build_clickup_task_payload(project_name: &str, sprint_number: u32, task: &SprintTask) -> Value {
+fn build_clickup_task_payload(
+    project_name: &str,
+    sprint_number: u32,
+    task: &SprintTask,
+    assignee_id: Option<i64>,
+) -> Value {
     let criteria = if task.acceptance_criteria.is_empty() {
         "- [ ] Validation fonctionnelle conforme à la User Story".to_string()
     } else {
@@ -225,24 +309,81 @@ fn build_clickup_task_payload(project_name: &str, sprint_number: u32, task: &Spr
             .join("\n")
     };
 
+    let subtasks_block = if task.subtasks.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\n### Sous-tâches\n{}",
+            task.subtasks
+                .iter()
+                .map(|s| format!("- [ ] {s}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    };
+
+    let assignee_line = if task.assignee_email.trim().is_empty() {
+        String::new()
+    } else {
+        format!("\n- **Assigné à :** {}", task.assignee_email.trim())
+    };
+
+    let deps_line = if task.dependencies.is_empty() {
+        String::new()
+    } else {
+        format!("\n- **Dépendances :** {}", task.dependencies.join(", "))
+    };
+
     let markdown_description = format!(
-        "### User Story\n{}\n\n- **Projet :** {}\n- **Sprint :** S{}\n- **Priorité :** {}\n- **Estimation :** {}h\n- **Rôle :** {}\n\n### Critères d'acceptation\n{}",
+        "### User Story\n{}\n\n- **Projet :** {}\n- **Epic :** {}\n- **Sprint :** S{}\n- **Priorité :** {}\n- **Estimation :** {}h ({} pts)\n- **Rôle :** {}{}{}{}\n\n### Critères d'acceptation\n{}",
         task.user_story,
         project_name,
+        if task.epic.trim().is_empty() { "Général" } else { task.epic.trim() },
         sprint_number,
         task.priority.as_str(),
         task.hours,
+        task.story_points,
         task.role,
+        assignee_line,
+        deps_line,
+        subtasks_block,
         criteria
     );
 
-    json!({
-        "name": format!("[S{}][{}] {}", sprint_number, task.priority.as_str(), task.title),
+    let mut tags = vec![
+        format!("sprint-{sprint_number}"),
+        sanitize_ident(&task.role),
+    ];
+    if !task.task_type.trim().is_empty() {
+        tags.push(sanitize_ident(&task.task_type));
+    }
+    if !task.epic.trim().is_empty() {
+        tags.push(sanitize_ident(&task.epic));
+    }
+
+    let key_prefix = if task.key.trim().is_empty() {
+        String::new()
+    } else {
+        format!("[{}] ", task.key.trim())
+    };
+
+    let mut payload = json!({
+        "name": format!("{key_prefix}[S{}][{}] {}", sprint_number, task.priority.as_str(), task.title),
         "markdown_description": markdown_description,
         "priority": clickup_priority(&task.priority),
         "time_estimate": u64::from(task.hours) * 3_600_000,
-        "tags": [format!("sprint-{sprint_number}"), sanitize_ident(&task.role)]
-    })
+        "tags": tags
+    });
+
+    if task.story_points > 0 {
+        payload["points"] = json!(task.story_points);
+    }
+    if let Some(uid) = assignee_id {
+        payload["assignees"] = json!([uid]);
+    } else if !task.assignee_email.trim().is_empty() {
+        payload["assignee_email"] = json!(task.assignee_email.trim());
+    }
+    payload
 }
 
 fn clickup_priority(priority: &Priority) -> u8 {

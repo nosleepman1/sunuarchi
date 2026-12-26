@@ -1,24 +1,32 @@
 //! `sunuarchi-server` — API locale HTTP/JSON (Axum, port 8000 par défaut)
 //! permettant à l'Extension VS Code et aux outils externes de consommer `sunuarchi-core`.
 
+use std::collections::HashMap;
+use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::StreamExt;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use sunuarchi_core::{
-    check_ollama_status, connectors_status, execute_sync, test_provider_connection,
-    transcribe_audio_bytes, AnalysisBundle, CoreError, LocalStore, MultiLlmRouter, OllamaStatus,
-    PromptLoader, ProviderKind, ProviderTestResult, SunuArchiEngine, SyncRequest, MAX_AUDIO_BYTES,
+    check_ollama_status, connectors_status, execute_sync, generate_ready_to_code_pack,
+    test_provider_connection, transcribe_audio_bytes, write_ready_to_code_pack, AnalysisBundle,
+    CoreError, DiscoveryAnswer, DiscoveryRound, LocalStore, MultiLlmRouter, OllamaStatus,
+    PromptLoader, ProviderKind, ProviderTestResult, ReadyToCodePack, RemoteController,
+    RemoteStatus, SunuArchiEngine, SyncRequest, TeamMember, MAX_AUDIO_BYTES,
 };
 
 /// Limite de corps HTTP pour `/transcribe` afin d'accepter 15 Mio encodés en Base64 (~20 Mio + JSON).
@@ -33,14 +41,45 @@ const DEFAULT_CORS_ORIGINS: [&str; 4] = [
 ];
 
 struct AppState {
-    engine: SunuArchiEngine,
+    engine: Arc<SunuArchiEngine>,
+    remote: RemoteController,
     export_dir: PathBuf,
+}
+
+#[derive(Debug, Deserialize)]
+struct DiscoverPayload {
+    need: String,
+    #[serde(default)]
+    previous_answers: Vec<DiscoveryAnswer>,
+    preferred_provider: Option<ProviderKind>,
 }
 
 #[derive(Debug, Deserialize)]
 struct AnalyzePayload {
     need: String,
     preferred_provider: Option<ProviderKind>,
+    #[serde(default)]
+    team_members: Vec<TeamMember>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TechArchPayload {
+    #[serde(default)]
+    stack_preference: Option<String>,
+    preferred_provider: Option<ProviderKind>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AssignTeamPayload {
+    team_members: Vec<TeamMember>,
+    #[serde(default)]
+    manual_overrides: HashMap<String, String>,
+    #[serde(default = "default_true_flag")]
+    auto_assign: bool,
+}
+
+fn default_true_flag() -> bool {
+    true
 }
 
 #[derive(Debug, Deserialize)]
@@ -88,8 +127,15 @@ async fn main() {
 
     let store = LocalStore::open(&db_path).expect("ouverture SQLite locale");
     let router = Arc::new(MultiLlmRouter::from_env());
+    let engine = Arc::new(SunuArchiEngine::new(
+        router,
+        PromptLoader::new(&root),
+        store,
+    ));
+    let remote = RemoteController::new(Arc::clone(&engine));
     let state = Arc::new(AppState {
-        engine: SunuArchiEngine::new(router, PromptLoader::new(&root), store),
+        engine,
+        remote,
         export_dir: root.join("exports"),
     });
 
@@ -149,7 +195,25 @@ fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/projects/{id}/bundle", get(get_project_bundle))
         .route("/projects/{id}/refine", post(refine_project))
+        .route("/projects/{id}/assign-team", post(assign_team_project))
+        .route(
+            "/projects/{id}/tech-architecture",
+            post(generate_tech_architecture_route),
+        )
+        .route("/projects/{id}/ready-to-code", get(get_ready_to_code_pack))
+        .route(
+            "/projects/{id}/ready-to-code/export",
+            post(export_ready_to_code_project),
+        )
+        .route("/discover", post(discover))
         .route("/analyze", post(analyze))
+        .route("/events", get(stream_events))
+        .route("/remote/status", get(remote_status))
+        .route("/remote/start", post(remote_start))
+        .route("/remote/stop", post(remote_stop))
+        .route("/remote/revoke", post(remote_revoke))
+        .route("/remote/tunnel/start", post(remote_tunnel_start))
+        .route("/remote/tunnel/stop", post(remote_tunnel_stop))
         .route("/sync", post(sync_external))
         .route(
             "/transcribe",
@@ -270,13 +334,96 @@ async fn refine_project(
     Ok(Json(bundle))
 }
 
+async fn discover(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<DiscoverPayload>,
+) -> Result<Json<DiscoveryRound>, (StatusCode, Json<ApiError>)> {
+    let round = state
+        .engine
+        .discover_requirements(
+            &payload.need,
+            &payload.previous_answers,
+            payload.preferred_provider,
+        )
+        .await
+        .map_err(map_core_error)?;
+    Ok(Json(round))
+}
+
+async fn assign_team_project(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(payload): Json<AssignTeamPayload>,
+) -> Result<Json<AnalysisBundle>, (StatusCode, Json<ApiError>)> {
+    let bundle = state
+        .engine
+        .assign_team_to_project(
+            &id,
+            payload.team_members,
+            &payload.manual_overrides,
+            payload.auto_assign,
+        )
+        .map_err(map_core_error)?;
+    Ok(Json(bundle))
+}
+
+async fn generate_tech_architecture_route(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(payload): Json<TechArchPayload>,
+) -> Result<Json<AnalysisBundle>, (StatusCode, Json<ApiError>)> {
+    let bundle = state
+        .engine
+        .generate_tech_architecture(
+            &id,
+            payload.stack_preference.as_deref(),
+            payload.preferred_provider,
+        )
+        .await
+        .map_err(map_core_error)?;
+    Ok(Json(bundle))
+}
+
+async fn get_ready_to_code_pack(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<ReadyToCodePack>, (StatusCode, Json<ApiError>)> {
+    let bundle = state
+        .engine
+        .load_project_bundle(&id)
+        .map_err(map_core_error)?;
+    Ok(Json(generate_ready_to_code_pack(&bundle)))
+}
+
+async fn export_ready_to_code_project(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
+    let bundle = state
+        .engine
+        .load_project_bundle(&id)
+        .map_err(map_core_error)?;
+    let pack = generate_ready_to_code_pack(&bundle);
+    let (dir, files) =
+        write_ready_to_code_pack(&pack, &state.export_dir).map_err(map_core_error)?;
+    Ok(Json(json!({
+        "output_dir": dir.to_string_lossy(),
+        "files": files
+    })))
+}
+
 async fn analyze(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<AnalyzePayload>,
 ) -> Result<Json<AnalysisBundle>, (StatusCode, Json<ApiError>)> {
     let bundle = state
         .engine
-        .run_analysis(&payload.need, payload.preferred_provider)
+        .run_analysis_with_team(
+            &payload.need,
+            payload.preferred_provider,
+            "api",
+            &payload.team_members,
+        )
         .await
         .map_err(map_core_error)?;
     Ok(Json(bundle))
@@ -362,6 +509,79 @@ async fn transcribe(
     Ok(Json(json!({ "text": text })))
 }
 
+async fn stream_events(
+    State(state): State<Arc<AppState>>,
+) -> Sse<impl tokio_stream::Stream<Item = Result<Event, Infallible>>> {
+    let snapshot = state.engine.active_run_snapshot();
+    let rx = state.engine.subscribe_stream();
+    let initial = tokio_stream::once(Ok::<Event, Infallible>(
+        Event::default()
+            .event("snapshot")
+            .data(serde_json::to_string(&snapshot).unwrap_or_else(|_| "null".to_string())),
+    ));
+    let updates = BroadcastStream::new(rx).filter_map(|msg| match msg {
+        Ok(ev) => serde_json::to_string(&ev)
+            .ok()
+            .map(|json| Ok(Event::default().event("stream").data(json))),
+        Err(_) => None,
+    });
+
+    Sse::new(initial.chain(updates))
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)).text("ping"))
+}
+
+async fn remote_status(State(state): State<Arc<AppState>>) -> Json<RemoteStatus> {
+    Json(state.remote.status().await)
+}
+
+async fn remote_start(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<RemoteStatus>, (StatusCode, Json<ApiError>)> {
+    state
+        .remote
+        .start(8787)
+        .await
+        .map(Json)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiError { error: e })))
+}
+
+async fn remote_stop(State(state): State<Arc<AppState>>) -> Json<RemoteStatus> {
+    Json(state.remote.stop().await)
+}
+
+async fn remote_revoke(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<RemoteStatus>, (StatusCode, Json<ApiError>)> {
+    state
+        .remote
+        .revoke_and_rotate()
+        .await
+        .map(Json)
+        .map_err(|e| (StatusCode::BAD_REQUEST, Json(ApiError { error: e })))
+}
+
+async fn remote_tunnel_start(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<RemoteStatus>, (StatusCode, Json<ApiError>)> {
+    state
+        .remote
+        .start_https_tunnel()
+        .await
+        .map(Json)
+        .map_err(|e| (StatusCode::BAD_GATEWAY, Json(ApiError { error: e })))
+}
+
+async fn remote_tunnel_stop(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<RemoteStatus>, (StatusCode, Json<ApiError>)> {
+    state
+        .remote
+        .stop_https_tunnel()
+        .await
+        .map(Json)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiError { error: e })))
+}
+
 #[cfg(test)]
 mod tests {
     use axum::body::{to_bytes, Body};
@@ -373,8 +593,15 @@ mod tests {
     fn test_app() -> Router {
         let store = LocalStore::open_in_memory().expect("in-memory sqlite");
         let router = Arc::new(MultiLlmRouter::from_env());
+        let engine = Arc::new(SunuArchiEngine::new(
+            router,
+            PromptLoader::new("."),
+            store,
+        ));
+        let remote = RemoteController::new(Arc::clone(&engine));
         let state = Arc::new(AppState {
-            engine: SunuArchiEngine::new(router, PromptLoader::new("."), store),
+            engine,
+            remote,
             export_dir: PathBuf::from("./exports"),
         });
         build_router(state)

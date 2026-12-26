@@ -2,15 +2,26 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use chrono::Utc;
 use serde::Deserialize;
+use tokio::sync::broadcast;
+use uuid::Uuid;
 
+use crate::agents::backlog_architect::assign_team_to_backlog;
 use crate::agents::db_engineer::validate_or_autofix_sql;
+use crate::agents::deep_architect::{
+    classify_brief_complexity, run_deep_architect_pipeline, select_reasoning_provider,
+    ComplexityTier,
+};
+use crate::agents::discovery::{run_discovery_round, DiscoveryAnswer, DiscoveryRound};
 use crate::agents::json_extract::extract_json_object;
 use crate::agents::ops_manager::{enrich_sprints_and_endpoints, estimate_project_fcfa};
+use crate::agents::stream::{ActiveRunSnapshot, RunMode, StreamEvent};
+use crate::agents::tech_architect::build_tech_architecture_for_model;
 use crate::diagrams::generate_all_artifacts;
 use crate::error::{CoreError, CoreResult};
 use crate::llm::{LlmBackend, LlmRequest, ProviderInfo, ProviderKind};
-use crate::model::{AgentStepLog, AnalysisBundle, GeneratedArtifacts, ProjectModel};
+use crate::model::{AgentStepLog, AnalysisBundle, GeneratedArtifacts, ProjectModel, TeamMember};
 use crate::prompt_loader::{PromptLoader, DEFAULT_ARCHITECT_PROMPT, DEFAULT_ORCHESTRATOR_PROMPT};
 use crate::storage::{validate_sql_in_sandbox, FullAnalysisPersist, LocalStore, ProjectRecord};
 
@@ -29,20 +40,74 @@ struct OrchestratorDecision {
 }
 
 /// Moteur principal de SunuArchi : coordonne les 4 agents spécialisés, la sandbox SQLite,
-/// les générateurs déterministes de diagrammes et la sauvegarde persistante locale.
+/// les générateurs déterministes de diagrammes, la persistance locale et le bus temps réel.
 pub struct SunuArchiEngine {
     llm: Arc<dyn LlmBackend>,
     loader: PromptLoader,
     store: Arc<Mutex<LocalStore>>,
+    stream_tx: broadcast::Sender<StreamEvent>,
+    active_run: Arc<Mutex<Option<ActiveRunSnapshot>>>,
+    run_gate: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl SunuArchiEngine {
     pub fn new(llm: Arc<dyn LlmBackend>, loader: PromptLoader, store: LocalStore) -> Self {
+        let (stream_tx, _) = broadcast::channel(128);
         Self {
             llm,
             loader,
             store: Arc::new(Mutex::new(store)),
+            stream_tx,
+            active_run: Arc::new(Mutex::new(None)),
+            run_gate: Arc::new(tokio::sync::Mutex::new(())),
         }
+    }
+
+    /// Abonne un client (Desktop Tauri ou SSE Remote mobile) au flux temps réel des agents.
+    pub fn subscribe_stream(&self) -> broadcast::Receiver<StreamEvent> {
+        self.stream_tx.subscribe()
+    }
+
+    /// Retourne l'instantané de l'exécution actuellement en cours (si présente).
+    pub fn active_run_snapshot(&self) -> Option<ActiveRunSnapshot> {
+        self.active_run.lock().ok().and_then(|g| g.clone())
+    }
+
+    fn emit_event(&self, event: StreamEvent) {
+        if let Ok(mut guard) = self.active_run.lock() {
+            match &event {
+                StreamEvent::RunStarted {
+                    run_id,
+                    mode,
+                    project_id,
+                    prompt,
+                    ..
+                } => {
+                    *guard = Some(ActiveRunSnapshot {
+                        run_id: run_id.clone(),
+                        mode: *mode,
+                        project_id: project_id.clone(),
+                        prompt: prompt.clone(),
+                        current_stage: None,
+                        completed_steps: Vec::new(),
+                    });
+                }
+                StreamEvent::StageStarted { label, .. } => {
+                    if let Some(snap) = guard.as_mut() {
+                        snap.current_stage = Some(label.clone());
+                    }
+                }
+                StreamEvent::StageCompleted { step, .. } => {
+                    if let Some(snap) = guard.as_mut() {
+                        snap.completed_steps.push(step.clone());
+                    }
+                }
+                StreamEvent::RunCompleted { .. } | StreamEvent::RunFailed { .. } => {
+                    *guard = None;
+                }
+            }
+        }
+        let _ = self.stream_tx.send(event);
     }
 
     pub fn available_providers(&self) -> Vec<ProviderInfo> {
@@ -200,11 +265,164 @@ impl SunuArchiEngine {
         })
     }
 
+    /// Lance un tour de cadrage interactif (questions structurées style Claude Code avec
+    /// option recommandée, alternatives et réponse libre) avant l'exécution du pipeline complet.
+    pub async fn discover_requirements(
+        &self,
+        raw_need: &str,
+        previous_answers: &[DiscoveryAnswer],
+        preferred_provider: Option<ProviderKind>,
+    ) -> CoreResult<DiscoveryRound> {
+        run_discovery_round(self.llm.as_ref(), raw_need, previous_answers, preferred_provider).await
+    }
+
+    /// Génère ou adapte le blueprint d'architecture technique, stack, cache Redis, ADR et
+    /// hébergement Cloud (Agent 05) pour un projet existant, avec une préférence de stack
+    /// optionnelle (ex. `"Next.js + NestJS + PostgreSQL + Redis"` ou `"Laravel + Vue"`).
+    pub async fn generate_tech_architecture(
+        &self,
+        project_id: &str,
+        stack_preference: Option<&str>,
+        preferred_provider: Option<ProviderKind>,
+    ) -> CoreResult<AnalysisBundle> {
+        let mut bundle = self.load_project_bundle(project_id)?;
+        let started = Instant::now();
+        let arch = build_tech_architecture_for_model(
+            self.llm.as_ref(),
+            &bundle.model,
+            stack_preference,
+            preferred_provider,
+        )
+        .await?;
+
+        let log = AgentStepLog {
+            agent: "Architecte Tech & Cloud".to_string(),
+            tool: "tech_stack_architect".to_string(),
+            status: "ok".to_string(),
+            duration_ms: started.elapsed().as_millis() as u64,
+            detail: format!(
+                "{} · {} couches · {} ADR",
+                arch.architecture_style,
+                arch.layers.len(),
+                arch.adrs.len()
+            ),
+        };
+        bundle.model.tech_architecture = Some(arch);
+        bundle.step_logs.push(log);
+
+        let model_json = serde_json::to_string_pretty(&bundle.model)?;
+        let session_id = {
+            let mut guard = self
+                .store
+                .lock()
+                .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+            let reason = match stack_preference.map(str::trim).filter(|s| !s.is_empty()) {
+                Some(pref) => format!("Architecture technique adaptée ({pref})"),
+                None => "Génération Architecture Technique & Stack (Agent 05)".to_string(),
+            };
+            guard.save_refinement_analysis(
+                project_id,
+                &FullAnalysisPersist {
+                    name: &bundle.model.name,
+                    summary: &bundle.model.summary,
+                    domain: &bundle.model.domain,
+                    budget_min_fcfa: bundle.estimate.min_fcfa,
+                    budget_max_fcfa: bundle.estimate.max_fcfa,
+                    provider: &bundle.provider_used,
+                    user_need: &reason,
+                    model_json: &model_json,
+                    artifacts: &bundle.artifacts,
+                    sql_valid: bundle.sql_report.valid,
+                    sprints: &bundle.model.sprints,
+                    step_logs: &bundle.step_logs,
+                },
+            )?
+        };
+        bundle.session_id = session_id;
+        Ok(bundle)
+    }
+
+    /// Met à jour l'équipe projet (`team_members`), réassigne les tickets par rôle/email
+    /// (avec possibilité de surcharges manuelles `ticket_key -> email`) et persiste la nouvelle
+    /// version du modèle dans SQLite.
+    pub fn assign_team_to_project(
+        &self,
+        project_id: &str,
+        team_members: Vec<TeamMember>,
+        manual_overrides: &HashMap<String, String>,
+        auto_assign: bool,
+    ) -> CoreResult<AnalysisBundle> {
+        let mut bundle = self.load_project_bundle(project_id)?;
+        bundle.model.team_members = team_members.clone();
+        if auto_assign && !team_members.is_empty() {
+            assign_team_to_backlog(&mut bundle.model.sprints, &team_members);
+        }
+        if !manual_overrides.is_empty() {
+            for sprint in &mut bundle.model.sprints {
+                for task in &mut sprint.tasks {
+                    if let Some(email) = manual_overrides.get(&task.key) {
+                        task.assignee_email = email.trim().to_string();
+                    }
+                }
+            }
+        }
+        bundle.estimate = estimate_project_fcfa(&bundle.model);
+        let model_json = serde_json::to_string_pretty(&bundle.model)?;
+        let session_id = {
+            let mut guard = self
+                .store
+                .lock()
+                .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+            guard.save_refinement_analysis(
+                project_id,
+                &FullAnalysisPersist {
+                    name: &bundle.model.name,
+                    summary: &bundle.model.summary,
+                    domain: &bundle.model.domain,
+                    budget_min_fcfa: bundle.estimate.min_fcfa,
+                    budget_max_fcfa: bundle.estimate.max_fcfa,
+                    provider: &bundle.provider_used,
+                    user_need: "Mise à jour équipe & assignations tickets",
+                    model_json: &model_json,
+                    artifacts: &bundle.artifacts,
+                    sql_valid: bundle.sql_report.valid,
+                    sprints: &bundle.model.sprints,
+                    step_logs: &bundle.step_logs,
+                },
+            )?
+        };
+        bundle.session_id = session_id;
+        Ok(bundle)
+    }
+
     /// Exécute la chaîne complète des 4 agents sur un besoin exprimé librement.
     pub async fn run_analysis(
         &self,
         raw_need: &str,
         preferred_provider: Option<ProviderKind>,
+    ) -> CoreResult<AnalysisBundle> {
+        self.run_analysis_from_source(raw_need, preferred_provider, "desktop")
+            .await
+    }
+
+    /// Exécute la chaîne des agents en diffusant chaque étape en temps réel sur le bus stream.
+    pub async fn run_analysis_from_source(
+        &self,
+        raw_need: &str,
+        preferred_provider: Option<ProviderKind>,
+        source: &str,
+    ) -> CoreResult<AnalysisBundle> {
+        self.run_analysis_with_team(raw_need, preferred_provider, source, &[])
+            .await
+    }
+
+    /// Exécute la chaîne des agents en injectant un roster d'équipe pour auto-assignation email.
+    pub async fn run_analysis_with_team(
+        &self,
+        raw_need: &str,
+        preferred_provider: Option<ProviderKind>,
+        source: &str,
+        team_members: &[TeamMember],
     ) -> CoreResult<AnalysisBundle> {
         let trimmed_need = raw_need.trim();
         if trimmed_need.len() < 8 {
@@ -218,9 +436,61 @@ impl SunuArchiEngine {
             )));
         }
 
+        let _run_guard = self.run_gate.try_lock().map_err(|_| {
+            CoreError::InvalidInput(
+                "Une analyse est déjà en cours sur cet ordinateur. Patientez quelques secondes."
+                    .to_string(),
+            )
+        })?;
+
+        let run_id = Uuid::new_v4().to_string();
+        self.emit_event(StreamEvent::RunStarted {
+            run_id: run_id.clone(),
+            mode: RunMode::Analyze,
+            project_id: None,
+            prompt: trimmed_need.chars().take(400).collect(),
+            source: source.to_string(),
+            started_at: Utc::now().to_rfc3339(),
+        });
+
+        let result = self
+            .execute_analysis_inner(&run_id, trimmed_need, preferred_provider, team_members)
+            .await;
+
+        match result {
+            Ok(bundle) => {
+                self.emit_event(StreamEvent::RunCompleted {
+                    run_id,
+                    bundle: Box::new(bundle.clone()),
+                });
+                Ok(bundle)
+            }
+            Err(err) => {
+                self.emit_event(StreamEvent::RunFailed {
+                    run_id,
+                    message: err.to_string(),
+                });
+                Err(err)
+            }
+        }
+    }
+
+    async fn execute_analysis_inner(
+        &self,
+        run_id: &str,
+        trimmed_need: &str,
+        preferred_provider: Option<ProviderKind>,
+        team_members: &[TeamMember],
+    ) -> CoreResult<AnalysisBundle> {
         let mut step_logs: Vec<AgentStepLog> = Vec::new();
 
         // === ÉTAPE 1 : Agent Orchestrateur (garde-fou + cadrage) ===
+        self.emit_event(StreamEvent::StageStarted {
+            run_id: run_id.to_string(),
+            agent: "Orchestrateur".to_string(),
+            tool: "scope_guard".to_string(),
+            label: "Orchestrateur · garde-fou & cadrage GL".to_string(),
+        });
         let orch_start = Instant::now();
         let orch_prompt = self
             .loader
@@ -238,12 +508,17 @@ impl SunuArchiEngine {
             .await?;
 
         let decision = parse_orchestrator_decision(&orch_resp.content, trimmed_need);
-        step_logs.push(AgentStepLog {
+        let orch_log = AgentStepLog {
             agent: "Orchestrateur".to_string(),
             tool: "scope_guard".to_string(),
             status: if decision.in_scope { "ok" } else { "blocked" }.to_string(),
             duration_ms: orch_start.elapsed().as_millis() as u64,
             detail: format!("Fournisseur : {} ({})", orch_resp.provider, orch_resp.model),
+        };
+        step_logs.push(orch_log.clone());
+        self.emit_event(StreamEvent::StageCompleted {
+            run_id: run_id.to_string(),
+            step: orch_log,
         });
 
         if !decision.in_scope {
@@ -262,10 +537,43 @@ impl SunuArchiEngine {
             decision.refined_brief
         };
 
-        // === ÉTAPE 2 : Agent Architecte GL (Modèle JSON unique) ===
-        let (mut model, arch_provider, arch_log) =
-            self.run_architect_agent(&brief, preferred_provider).await?;
-        step_logs.push(arch_log);
+        // === ÉTAPE 2 : Agent Architecte GL (Simple 1-passe vs Deep Architect Multi-Passes) ===
+        let tier = classify_brief_complexity(trimmed_need);
+        let (mut model, arch_provider) = if tier == ComplexityTier::Simple {
+            self.emit_event(StreamEvent::StageStarted {
+                run_id: run_id.to_string(),
+                agent: "Architecte GL".to_string(),
+                tool: "project_model_generator".to_string(),
+                label: "Architecte GL · modèle JSON Merise & UML".to_string(),
+            });
+            let (m, provider, arch_log) =
+                self.run_architect_agent(&brief, preferred_provider).await?;
+            step_logs.push(arch_log.clone());
+            self.emit_event(StreamEvent::StageCompleted {
+                run_id: run_id.to_string(),
+                step: arch_log,
+            });
+            (m, provider)
+        } else {
+            let deep = run_deep_architect_pipeline(
+                self.llm.as_ref(),
+                &self.loader,
+                run_id,
+                trimmed_need,
+                &brief,
+                tier,
+                team_members,
+                preferred_provider,
+                |ev| self.emit_event(ev),
+            )
+            .await?;
+            step_logs.extend(deep.step_logs);
+            (deep.model, deep.provider_used)
+        };
+
+        if !team_members.is_empty() && model.team_members.is_empty() {
+            model.team_members = team_members.to_vec();
+        }
 
         for q in decision.clarification_questions {
             if !model.clarification_questions.contains(&q) {
@@ -274,10 +582,19 @@ impl SunuArchiEngine {
         }
 
         // === ÉTAPE 3 : Agent Gestion & Ops (Sprints + Chiffrage FCFA déterministe) ===
+        self.emit_event(StreamEvent::StageStarted {
+            run_id: run_id.to_string(),
+            agent: "Gestion & Ops".to_string(),
+            tool: "fcfa_estimator".to_string(),
+            label: "Gestion & Ops · sprints & chiffrage FCFA".to_string(),
+        });
         let ops_start = Instant::now();
         enrich_sprints_and_endpoints(&mut model);
+        if !model.team_members.is_empty() {
+            assign_team_to_backlog(&mut model.sprints, &model.team_members);
+        }
         let estimate = estimate_project_fcfa(&model);
-        step_logs.push(AgentStepLog {
+        let ops_log = AgentStepLog {
             agent: "Gestion & Ops".to_string(),
             tool: "fcfa_estimator".to_string(),
             status: "ok".to_string(),
@@ -289,12 +606,23 @@ impl SunuArchiEngine {
                 estimate.min_fcfa,
                 estimate.max_fcfa
             ),
+        };
+        step_logs.push(ops_log.clone());
+        self.emit_event(StreamEvent::StageCompleted {
+            run_id: run_id.to_string(),
+            step: ops_log,
         });
 
         // === ÉTAPE 4 : Génération déterministe Multi-Diagrammes ===
+        self.emit_event(StreamEvent::StageStarted {
+            run_id: run_id.to_string(),
+            agent: "Architecte GL".to_string(),
+            tool: "diagram_generators".to_string(),
+            label: "Architecte GL · rendu MCD SVG, Mermaid, PlantUML & StarUML".to_string(),
+        });
         let diag_start = Instant::now();
         let mut artifacts = generate_all_artifacts(&model);
-        step_logs.push(AgentStepLog {
+        let diag_log = AgentStepLog {
             agent: "Architecte GL".to_string(),
             tool: "diagram_generators".to_string(),
             status: "ok".to_string(),
@@ -303,9 +631,20 @@ impl SunuArchiEngine {
                 "MCD SVG, Mermaid (4 vues), PlantUML (.puml), StarUML (.mdj) générés ({} entités)",
                 model.entities.len()
             ),
+        };
+        step_logs.push(diag_log.clone());
+        self.emit_event(StreamEvent::StageCompleted {
+            run_id: run_id.to_string(),
+            step: diag_log,
         });
 
         // === ÉTAPE 5 : Agent Ingénieur BDD (Exécution SQLite + Auto-correction) ===
+        self.emit_event(StreamEvent::StageStarted {
+            run_id: run_id.to_string(),
+            agent: "Ingénieur BDD".to_string(),
+            tool: "sqlite_sandbox".to_string(),
+            label: "Ingénieur BDD · validation sandbox SQLite (PRAGMA foreign_keys = ON)".to_string(),
+        });
         let (final_ddl, sql_report, db_logs) = validate_or_autofix_sql(
             self.llm.as_ref(),
             &self.loader,
@@ -316,6 +655,12 @@ impl SunuArchiEngine {
         )
         .await?;
         artifacts.sql_ddl = final_ddl;
+        for log in &db_logs {
+            self.emit_event(StreamEvent::StageCompleted {
+                run_id: run_id.to_string(),
+                step: log.clone(),
+            });
+        }
         step_logs.extend(db_logs);
 
         // === ÉTAPE 6 : Sauvegarde locale persistante SQLite (transaction atomique) ===
@@ -367,6 +712,18 @@ impl SunuArchiEngine {
         instruction: &str,
         preferred_provider: Option<ProviderKind>,
     ) -> CoreResult<AnalysisBundle> {
+        self.refine_project_from_source(project_id, instruction, preferred_provider, "desktop")
+            .await
+    }
+
+    /// Itération multi-tours diffusant chaque étape en temps réel sur le bus stream.
+    pub async fn refine_project_from_source(
+        &self,
+        project_id: &str,
+        instruction: &str,
+        preferred_provider: Option<ProviderKind>,
+        source: &str,
+    ) -> CoreResult<AnalysisBundle> {
         let trimmed = instruction.trim();
         if trimmed.len() < 4 {
             return Err(CoreError::InvalidInput(
@@ -380,9 +737,55 @@ impl SunuArchiEngine {
             )));
         }
 
+        let _run_guard = self.run_gate.try_lock().map_err(|_| {
+            CoreError::InvalidInput(
+                "Une analyse est déjà en cours sur cet ordinateur. Patientez quelques secondes."
+                    .to_string(),
+            )
+        })?;
+
+        let run_id = Uuid::new_v4().to_string();
+        self.emit_event(StreamEvent::RunStarted {
+            run_id: run_id.clone(),
+            mode: RunMode::Refine,
+            project_id: Some(project_id.to_string()),
+            prompt: trimmed.chars().take(400).collect(),
+            source: source.to_string(),
+            started_at: Utc::now().to_rfc3339(),
+        });
+
+        let result = self
+            .execute_refine_inner(&run_id, project_id, trimmed, preferred_provider)
+            .await;
+
+        match result {
+            Ok(bundle) => {
+                self.emit_event(StreamEvent::RunCompleted {
+                    run_id,
+                    bundle: Box::new(bundle.clone()),
+                });
+                Ok(bundle)
+            }
+            Err(err) => {
+                self.emit_event(StreamEvent::RunFailed {
+                    run_id,
+                    message: err.to_string(),
+                });
+                Err(err)
+            }
+        }
+    }
+
+    async fn execute_refine_inner(
+        &self,
+        run_id: &str,
+        project_id: &str,
+        trimmed: &str,
+        preferred_provider: Option<ProviderKind>,
+    ) -> CoreResult<AnalysisBundle> {
         let current_bundle = self.load_project_bundle(project_id)?;
         let current_model_json = serde_json::to_string(&current_bundle.model)?;
-        let mut step_logs: Vec<AgentStepLog> = vec![AgentStepLog {
+        let ctx_log = AgentStepLog {
             agent: "Orchestrateur".to_string(),
             tool: "context_loader".to_string(),
             status: "ok".to_string(),
@@ -392,7 +795,12 @@ impl SunuArchiEngine {
                 current_bundle.model.name,
                 current_bundle.model.entities.len()
             ),
-        }];
+        };
+        let mut step_logs: Vec<AgentStepLog> = vec![ctx_log.clone()];
+        self.emit_event(StreamEvent::StageCompleted {
+            run_id: run_id.to_string(),
+            step: ctx_log,
+        });
 
         let refinement_brief = format!(
             "MODÈLE JSON EXISTANT À FAIRE ÉVOLUER :\n{current_model_json}\n\n\
@@ -402,15 +810,31 @@ impl SunuArchiEngine {
              et les sprints en conséquence, et renvoie le ProjectModel JSON complet mis à jour."
         );
 
+        self.emit_event(StreamEvent::StageStarted {
+            run_id: run_id.to_string(),
+            agent: "Architecte GL".to_string(),
+            tool: "project_model_generator".to_string(),
+            label: "Architecte GL · mise à jour incrémentale du modèle".to_string(),
+        });
         let (mut updated_model, arch_provider, arch_log) = self
             .run_architect_agent(&refinement_brief, preferred_provider)
             .await?;
-        step_logs.push(arch_log);
+        step_logs.push(arch_log.clone());
+        self.emit_event(StreamEvent::StageCompleted {
+            run_id: run_id.to_string(),
+            step: arch_log,
+        });
 
+        self.emit_event(StreamEvent::StageStarted {
+            run_id: run_id.to_string(),
+            agent: "Gestion & Ops".to_string(),
+            tool: "fcfa_estimator".to_string(),
+            label: "Gestion & Ops · recalcul sprints & chiffrage FCFA".to_string(),
+        });
         let ops_start = Instant::now();
         enrich_sprints_and_endpoints(&mut updated_model);
         let estimate = estimate_project_fcfa(&updated_model);
-        step_logs.push(AgentStepLog {
+        let ops_log = AgentStepLog {
             agent: "Gestion & Ops".to_string(),
             tool: "fcfa_estimator".to_string(),
             status: "ok".to_string(),
@@ -422,11 +846,22 @@ impl SunuArchiEngine {
                 estimate.min_fcfa,
                 estimate.max_fcfa
             ),
+        };
+        step_logs.push(ops_log.clone());
+        self.emit_event(StreamEvent::StageCompleted {
+            run_id: run_id.to_string(),
+            step: ops_log,
         });
 
+        self.emit_event(StreamEvent::StageStarted {
+            run_id: run_id.to_string(),
+            agent: "Architecte GL".to_string(),
+            tool: "diagram_generators".to_string(),
+            label: "Architecte GL · régénération des 8 diagrammes".to_string(),
+        });
         let diag_start = Instant::now();
         let mut artifacts = generate_all_artifacts(&updated_model);
-        step_logs.push(AgentStepLog {
+        let diag_log = AgentStepLog {
             agent: "Architecte GL".to_string(),
             tool: "diagram_generators".to_string(),
             status: "ok".to_string(),
@@ -436,8 +871,19 @@ impl SunuArchiEngine {
                 updated_model.entities.len(),
                 updated_model.associations.len()
             ),
+        };
+        step_logs.push(diag_log.clone());
+        self.emit_event(StreamEvent::StageCompleted {
+            run_id: run_id.to_string(),
+            step: diag_log,
         });
 
+        self.emit_event(StreamEvent::StageStarted {
+            run_id: run_id.to_string(),
+            agent: "Ingénieur BDD".to_string(),
+            tool: "sqlite_sandbox".to_string(),
+            label: "Ingénieur BDD · revalidation sandbox SQLite".to_string(),
+        });
         let (final_ddl, sql_report, db_logs) = validate_or_autofix_sql(
             self.llm.as_ref(),
             &self.loader,
@@ -448,6 +894,12 @@ impl SunuArchiEngine {
         )
         .await?;
         artifacts.sql_ddl = final_ddl;
+        for log in &db_logs {
+            self.emit_event(StreamEvent::StageCompleted {
+                run_id: run_id.to_string(),
+                step: log.clone(),
+            });
+        }
         step_logs.extend(db_logs);
 
         let model_json = serde_json::to_string_pretty(&updated_model)?;
@@ -516,20 +968,16 @@ impl SunuArchiEngine {
                 format!(
                     "Ta réponse JSON précédente n'était pas valide ou a été tronquée ({last_error}).\n\
                      Renvoie UNIQUEMENT un objet JSON strictement conforme au schéma ProjectModel, complet et bien fermé.\n\
-                     Sois concis (6 à 8 entités principales, 3 sprints de 2 à 3 tâches, sans texte superflu) pour :\n{brief}"
+                     Conserve toutes les entités pertinentes du besoin en gardant des attributs concis (3 à 5 attributs clés, `methods: []`, sans texte superflu) pour :\n{brief}"
                 )
             };
 
-            let attempt_provider = if attempt == 2
-                && preferred_provider.is_none()
+            let attempt_provider = if attempt == 2 {
+                select_reasoning_provider(self.llm.as_ref(), preferred_provider)
+            } else if preferred_provider.is_none()
                 && last_provider_label.to_ascii_lowercase().contains("groq")
-                && self
-                    .llm
-                    .available_providers()
-                    .iter()
-                    .any(|p| p.kind == ProviderKind::DeepSeek && p.configured)
             {
-                Some(ProviderKind::DeepSeek)
+                select_reasoning_provider(self.llm.as_ref(), None)
             } else {
                 preferred_provider
             };
@@ -883,5 +1331,147 @@ mod tests {
 
         engine.delete_project(&v1.project_id).expect("delete");
         assert!(engine.list_projects().expect("list").is_empty());
+    }
+
+    #[tokio::test]
+    async fn runs_deep_multi_pass_pipeline_for_enterprise_social_rental_brief() {
+        let mock = MockLlm::with_replies(vec![
+            // Passe 1 : Orchestrateur
+            r#"{"in_scope": true, "reason": "", "refined_brief": "Réseau social immobilier et gestion locative complète", "clarification_questions": ["Faut-il un dépôt de garantie escrow ?"]}"#,
+            // Passe 2A : Domain Decomposer
+            r#"{
+                "project_name": "SunuImmoSocial",
+                "summary": "Réseau social immobilier avec modération, recommandation, messagerie, baux, cautions, paiements et signalements photo.",
+                "domain": "PropTech & Réseau Social",
+                "local_payments": ["Wave", "Orange Money"],
+                "actors": [
+                    {"name": "Proprietaire", "role": "Publie des biens et gère les baux"},
+                    {"name": "Locataire", "role": "Interagit, loue, paie et signale des incidents"},
+                    {"name": "Administrateur", "role": "Modère les contenus et pilote la recommandation"}
+                ],
+                "modules": [
+                    {"name": "Social & Biens", "responsibility": "Publication de biens et interactions", "expected_entities": ["Utilisateur", "BienImmobilier", "Publication", "Reaction"]},
+                    {"name": "Contrats & Incidents", "responsibility": "Baux, paiements et signalements photo", "expected_entities": ["ContratBail", "Paiement", "SignalementIncident", "PhotoIncident"]}
+                ]
+            }"#,
+            // Passe 2B : Data Model Architect
+            r#"{
+                "entities": [
+                    {"name": "Utilisateur", "attributes": [{"name": "id_utilisateur", "data_type": "INT", "primary_key": true}, {"name": "nom", "data_type": "VARCHAR(120)"}]},
+                    {"name": "BienImmobilier", "attributes": [{"name": "id_bien", "data_type": "INT", "primary_key": true}, {"name": "titre", "data_type": "VARCHAR(150)"}]},
+                    {"name": "Publication", "attributes": [{"name": "id_publication", "data_type": "INT", "primary_key": true}, {"name": "contenu", "data_type": "TEXT"}]},
+                    {"name": "ContratBail", "attributes": [{"name": "id_bail", "data_type": "INT", "primary_key": true}, {"name": "loyer_fcfa", "data_type": "INT"}]},
+                    {"name": "SignalementIncident", "attributes": [{"name": "id_signalement", "data_type": "INT", "primary_key": true}, {"name": "description", "data_type": "TEXT"}]}
+                ],
+                "associations": [
+                    {"name": "Publier", "from_entity": "Utilisateur", "from_card": "0,n", "to_entity": "Publication", "to_card": "1,1", "attributes": []},
+                    {"name": "Concerner", "from_entity": "BienImmobilier", "from_card": "0,n", "to_entity": "Publication", "to_card": "1,1", "attributes": []},
+                    {"name": "Louer", "from_entity": "BienImmobilier", "from_card": "0,n", "to_entity": "ContratBail", "to_card": "1,1", "attributes": []},
+                    {"name": "Signaler", "from_entity": "ContratBail", "from_card": "0,n", "to_entity": "SignalementIncident", "to_card": "1,1", "attributes": []}
+                ]
+            }"#,
+            // Passe 2C : Coverage Critic (ajoute 2 entités manquantes : PhotoIncident + Caution)
+            r#"{
+                "missing_entities": [
+                    {"name": "PhotoIncident", "attributes": [{"name": "id_photo", "data_type": "INT", "primary_key": true}, {"name": "url_photo", "data_type": "VARCHAR(255)"}]},
+                    {"name": "Caution", "attributes": [{"name": "id_caution", "data_type": "INT", "primary_key": true}, {"name": "montant_fcfa", "data_type": "INT"}]}
+                ],
+                "missing_associations": [
+                    {"name": "Illustrer", "from_entity": "SignalementIncident", "from_card": "0,n", "to_entity": "PhotoIncident", "to_card": "1,1", "attributes": []},
+                    {"name": "Garantir", "from_entity": "ContratBail", "from_card": "0,1", "to_entity": "Caution", "to_card": "1,1", "attributes": []}
+                ],
+                "audit_notes": ["Ajout des preuves photo d'incident et de la caution"]
+            }"#,
+            // Passe 2D : App & UML Architect
+            r#"{
+                "use_cases": [
+                    {"id": "UC01", "actor": "Proprietaire", "title": "Publier un bien sur le fil social", "includes": []},
+                    {"id": "UC02", "actor": "Locataire", "title": "Signaler un incident avec photo", "includes": []}
+                ],
+                "sequence_flows": [
+                    {"from": "Locataire", "to": "API", "message": "POST /api/signalements + photo"},
+                    {"from": "API", "to": "Proprietaire", "message": "Notification temps réel incident"}
+                ],
+                "api_endpoints": [
+                    {"method": "POST", "path": "/api/publications", "summary": "Publier un bien"},
+                    {"method": "POST", "path": "/api/signalements", "summary": "Déclarer un incident photo"}
+                ],
+                "clarification_questions": ["Durée maximale de rétention des photos ?"]
+            }"#,
+            // Passe 2E : Backlog Pro Architect
+            r#"{
+                "sprints": [
+                    {
+                        "number": 1,
+                        "goal": "Socle utilisateurs, biens & fil social",
+                        "tasks": [
+                            {
+                                "key": "SOC-01",
+                                "epic": "Social & Biens",
+                                "task_type": "backend",
+                                "title": "CRUD Biens & Publications",
+                                "user_story": "En tant que propriétaire...",
+                                "priority": "P0",
+                                "hours": 8,
+                                "story_points": 5,
+                                "role": "Backend",
+                                "subtasks": ["Créer migrations", "Implémenter POST /api/publications"],
+                                "dependencies": [],
+                                "acceptance_criteria": ["Publication visible sur le fil"]
+                            }
+                        ]
+                    },
+                    {
+                        "number": 2,
+                        "goal": "Contrats, cautions & signalements photo",
+                        "tasks": [
+                            {
+                                "key": "INC-01",
+                                "epic": "Contrats & Incidents",
+                                "task_type": "backend",
+                                "title": "Module Signalement photo",
+                                "user_story": "En tant que locataire...",
+                                "priority": "P0",
+                                "hours": 10,
+                                "story_points": 5,
+                                "role": "Fullstack",
+                                "subtasks": ["Upload photo sécurisé", "Notifier le bailleur"],
+                                "dependencies": ["SOC-01"],
+                                "acceptance_criteria": ["Upload photo + alerte bailleur"]
+                            }
+                        ]
+                    }
+                ]
+            }"#,
+        ]);
+
+        let engine = SunuArchiEngine::new(
+            mock,
+            PromptLoader::new("."),
+            LocalStore::open_in_memory().expect("db"),
+        );
+
+        let enterprise_brief = "Je veux une application de gestion locative qui se comporte comme \
+            un réseau social : les propriétaires publient leurs biens, les utilisateurs réagissent \
+            avec likes et commentaires, un admin modère et gère la recommandation, on ouvre une \
+            discussion avec le propriétaire pour location ou vente, on gère contrat, bail, paiements, \
+            caution, et le locataire signale les incidents avec photo envoyée au bailleur.";
+
+        let bundle = engine
+            .run_analysis(enterprise_brief, None)
+            .await
+            .expect("deep multi-pass analysis must succeed");
+
+        assert!(bundle.sql_report.valid, "SQL errors: {:?}", bundle.sql_report.errors);
+        assert_eq!(bundle.model.name, "SunuImmoSocial");
+        // 5 entités de Passe 2B + 2 entités ajoutées par Coverage Critic = 7 entités
+        assert_eq!(bundle.model.entities.len(), 7);
+        assert_eq!(bundle.model.associations.len(), 6);
+        assert!(bundle.step_logs.iter().any(|l| l.tool == "domain_decomposer"));
+        assert!(bundle.step_logs.iter().any(|l| l.tool == "data_model_architect"));
+        assert!(bundle.step_logs.iter().any(|l| l.tool == "coverage_critic"));
+        assert!(bundle.step_logs.iter().any(|l| l.tool == "app_agile_architect"));
+        assert!(bundle.artifacts.sql_ddl.contains("CREATE TABLE photoincident"));
+        assert!(bundle.artifacts.sql_ddl.contains("CREATE TABLE caution"));
     }
 }
