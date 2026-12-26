@@ -4,7 +4,8 @@
 use serde::Serialize;
 use sunuarchi_core::model::sanitize_ident;
 use sunuarchi_core::{
-    connectors_status, execute_sync, AnalysisBundle, ConnectorStatus, SyncOutcome, SyncRequest,
+    connectors_status, execute_sync, generate_ready_to_code_pack, write_ready_to_code_pack,
+    AnalysisBundle, ConnectorStatus, ReadyToCodePack, SyncOutcome, SyncRequest,
 };
 use tauri::State;
 
@@ -83,15 +84,49 @@ pub fn export_artifacts_to_disk(
         ("project.mdj", bundle.artifacts.staruml_mdj.as_str()),
     ];
 
-    let mut files = Vec::with_capacity(entries.len());
+    let mut files = Vec::with_capacity(entries.len() + 7);
     for (filename, content) in entries {
         std::fs::write(target_dir.join(filename), content)
             .map_err(|e| format!("Écriture de {filename} impossible : {e}"))?;
         files.push(filename.to_string());
     }
 
+    let rtc_pack = generate_ready_to_code_pack(&bundle);
+    let (_, rtc_files) = write_ready_to_code_pack(&rtc_pack, &state.export_dir)
+        .map_err(|e| format!("Export Ready-to-Code impossible : {e}"))?;
+    for f in rtc_files {
+        files.push(format!("ready-to-code/{f}"));
+    }
+
     Ok(ExportSummary {
         output_dir: target_dir.to_string_lossy().to_string(),
+        files,
+    })
+}
+
+/// Génère en mémoire (0 appel LLM) le pack **Ready-to-Code** complet (`AGENTS.md`, `CLAUDE.md`,
+/// `prisma/schema.prisma`, `openapi.yaml`, `BACKLOG.md`, `sql/schema.sql`, `sql/seed.sql`)
+/// pour prévisualisation ou copie instantanée dans l'interface Desktop.
+#[tauri::command]
+pub fn build_ready_to_code_pack(bundle: AnalysisBundle) -> ReadyToCodePack {
+    generate_ready_to_code_pack(&bundle)
+}
+
+/// Exporte le pack **Ready-to-Code** complet sur disque dans `exports/<slug>/ready-to-code/`
+/// prêt à être ouvert directement dans Antigravity, Claude Code, Codex ou VS Code.
+///
+/// # Errors
+/// Retourne un message d'erreur si la création du dossier ou l'écriture disque échoue.
+#[tauri::command]
+pub fn export_ready_to_code_pack(
+    state: State<'_, DesktopState>,
+    bundle: AnalysisBundle,
+) -> Result<ExportSummary, String> {
+    let pack = generate_ready_to_code_pack(&bundle);
+    let (dir, files) = write_ready_to_code_pack(&pack, &state.export_dir)
+        .map_err(|e| format!("Export Ready-to-Code impossible : {e}"))?;
+    Ok(ExportSummary {
+        output_dir: dir.to_string_lossy().to_string(),
         files,
     })
 }
