@@ -16,13 +16,22 @@ pub mod error;
 pub mod llm;
 pub mod model;
 pub mod prompt_loader;
+pub mod remote;
 pub mod storage;
 
-pub use agents::{enrich_sprints_and_endpoints, estimate_project_fcfa, SunuArchiEngine};
+pub use agents::{
+    assign_team_to_backlog, build_tech_architecture_for_model, compose_enriched_brief,
+    enrich_sprints_and_endpoints, estimate_project_fcfa, run_tech_architect, ActiveRunSnapshot,
+    DiscoveryAnswer, DiscoveryOption, DiscoveryQuestion, DiscoveryRound, RunMode, StreamEvent,
+    SunuArchiEngine,
+};
 pub use connectors::{
     connectors_status, execute_sync, ConnectorStatus, SyncOutcome, SyncRequest, SyncTarget,
 };
-pub use diagrams::generate_all_artifacts;
+pub use diagrams::{
+    generate_all_artifacts, generate_ready_to_code_pack, write_ready_to_code_pack, ReadyToCodeFile,
+    ReadyToCodePack,
+};
 pub use error::{CoreError, CoreResult};
 pub use llm::{
     check_ollama_status, sanitize_audio_filename, test_provider_connection, transcribe_audio_bytes,
@@ -30,11 +39,16 @@ pub use llm::{
     ProviderInfo, ProviderKind, ProviderTestResult, MAX_AUDIO_BYTES,
 };
 pub use model::{
-    Actor, AgentStepLog, AnalysisBundle, ApiEndpoint, Association, Attribute, Cardinality,
-    CostEstimateFcfa, CostLine, Entity, GeneratedArtifacts, Priority, ProjectModel, SequenceStep,
-    Sprint, SprintTask, SqlValidationReport, UseCase,
+    Actor, AgentStepLog, AnalysisBundle, ApiEndpoint, ArchitectureDecisionRecord, Association,
+    Attribute, Cardinality, CostEstimateFcfa, CostLine, Entity, GeneratedArtifacts,
+    InfraHostingEstimate, Priority, ProjectModel, SequenceStep, Sprint, SprintTask,
+    SqlValidationReport, TeamMember, TechArchitecture, TechLayerChoice, UseCase,
 };
 pub use prompt_loader::PromptLoader;
+pub use remote::{
+    constant_time_eq, detect_lan_ipv4, extract_trycloudflare_url, render_qr_svg, RemoteController,
+    RemoteStatus,
+};
 pub use storage::{
     validate_sql_in_sandbox, ArtifactRecord, LocalStore, MessageRecord, ProjectRecord,
     SessionRecord, TaskRecord,

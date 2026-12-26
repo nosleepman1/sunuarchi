@@ -1,0 +1,1806 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta id="themeColorMeta" name="theme-color" content="#141416" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/remote/manifest.json" />
+  <link rel="icon" href="/remote/icon.svg" type="image/svg+xml" />
+  <title>SunuArchi Remote</title>
+  <style>
+    :root, [data-theme="light"] {
+      --bg: #ffffff;
+      --bg-subtle: #f5f6f8;
+      --bg-card: #ffffff;
+      --bg-code: #f6f7f9;
+      --bg-hover: #eceef2;
+      --border: rgba(17, 18, 20, 0.09);
+      --border-strong: rgba(17, 18, 20, 0.16);
+      --ink: #111214;
+      --ink-muted: #525761;
+      --ink-faint: #6c727e;
+      --btn-bg: #111214;
+      --btn-fg: #ffffff;
+      --accent: #4f46e5;
+      --accent-soft: rgba(79, 70, 229, 0.1);
+      --accent-border: rgba(79, 70, 229, 0.28);
+      --ok: #15803d;
+      --ok-soft: rgba(21, 128, 61, 0.1);
+      --warn: #b45309;
+      --warn-soft: rgba(180, 83, 9, 0.11);
+      --err: #b91c1c;
+      --err-soft: rgba(185, 28, 28, 0.1);
+      --shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.08);
+    }
+    [data-theme="dark"] {
+      --bg: #141416;
+      --bg-subtle: #19191c;
+      --bg-card: #1e1e22;
+      --bg-code: #111114;
+      --bg-hover: #26262c;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --ink: #f4f4f6;
+      --ink-muted: #b4b4bc;
+      --ink-faint: #8a8a94;
+      --btn-bg: #f4f4f6;
+      --btn-fg: #111113;
+      --accent: #7c86ff;
+      --accent-soft: rgba(124, 134, 255, 0.13);
+      --accent-border: rgba(124, 134, 255, 0.34);
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.12);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.13);
+      --err: #f87171;
+      --err-soft: rgba(248, 113, 113, 0.12);
+      --shadow: 0 4px 16px -6px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      height: 100dvh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-size-adjust: 100%;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    button {
+      font-family: inherit;
+      touch-action: manipulation;
+    }
+
+    /* Header */
+    header {
+      flex-shrink: 0;
+      min-height: 56px;
+      padding: max(8px, env(safe-area-inset-top, 0px)) 14px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.025em;
+      min-width: 0;
+    }
+    .brand-tag {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 30px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-faint); flex-shrink: 0; }
+    .dot.live { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+    .dot.busy { background: var(--accent); animation: pulse 1.15s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 120ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+    }
+    .icon-btn:active { transform: scale(0.95); }
+
+    /* Main scrolling pane */
+    main {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .hidden { display: none !important; }
+
+    .card {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+    .section-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--ink-faint);
+      font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Timeline steps */
+    .step-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .step-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      font-size: 13px;
+    }
+    .step-item.active { border-color: var(--accent-border); background: var(--accent-soft); }
+    .step-title { font-weight: 600; font-size: 13px; color: var(--ink); }
+    .step-detail { font-size: 12px; color: var(--ink-muted); margin-top: 3px; line-height: 1.4; }
+    .step-ms { font-size: 11px; color: var(--ink-faint); flex-shrink: 0; }
+
+    /* Buttons (all >= 44px touch targets) */
+    .pill-btn {
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--ink);
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      white-space: nowrap;
+      transition: transform 120ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+    }
+    .pill-btn:active { transform: scale(0.97); }
+    .pill-btn.primary { background: var(--btn-bg); color: var(--btn-fg); border-color: transparent; }
+    .pill-btn.accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+    .pill-btn.danger { background: var(--err-soft); color: var(--err); border-color: transparent; }
+    .pill-btn:disabled { opacity: 0.42; cursor: not-allowed; transform: none; }
+
+    /* Interactive Discovery (Claude Code style on mobile) */
+    .disc-card {
+      border: 1px solid var(--accent-border);
+      background: var(--bg-card);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .disc-q {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .disc-q:first-of-type { border-top: 0; padding-top: 0; }
+    .disc-cat {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .disc-title { font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+    .choice-btn {
+      width: 100%;
+      min-height: 48px;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--ink);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: transform 120ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out;
+    }
+    .choice-btn:active { transform: scale(0.985); }
+    .choice-btn.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .choice-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 600; }
+    .rec-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--ok-soft);
+      color: var(--ok);
+      flex-shrink: 0;
+    }
+    .choice-impact { font-size: 12px; color: var(--ink-muted); line-height: 1.35; }
+    .text-input {
+      width: 100%;
+      min-height: 46px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--ink);
+      padding: 10px 13px;
+      font-size: 16px;
+      font-family: inherit;
+      outline: none;
+    }
+    .text-input:focus { border-color: var(--accent); }
+
+    /* Composer (16px to prevent iOS auto-zoom) */
+    .composer-wrap {
+      flex-shrink: 0;
+      padding: 8px 12px 10px;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .composer {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      border-radius: 18px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .refine-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .refine-bar button {
+      min-height: 36px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 0 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    textarea {
+      width: 100%;
+      border: 0;
+      outline: 0;
+      resize: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 16px;
+      line-height: 1.45;
+      font-family: inherit;
+      min-height: 44px;
+      max-height: 124px;
+      padding: 0;
+    }
+    textarea::placeholder { color: var(--ink-faint); }
+    .composer-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .composer-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    /* Sessions list */
+    .session-btn {
+      width: 100%;
+      min-height: 58px;
+      text-align: left;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--ink);
+      border-radius: 14px;
+      padding: 13px 14px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: transform 120ms ease-out, border-color 150ms ease-out;
+    }
+    .session-btn:active { transform: scale(0.985); }
+    .session-btn.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .session-name { font-weight: 700; font-size: 14.5px; }
+    .session-summary { font-size: 12.5px; color: var(--ink-muted); line-height: 1.4; }
+
+    /* Horizontal scroll tabs (scrollbar hidden cleanly) */
+    .tab-row {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .tab-row::-webkit-scrollbar { display: none; }
+    .art-tab {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--ink-muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 120ms ease-out, background-color 150ms ease-out;
+    }
+    .art-tab:active { transform: scale(0.97); }
+    .art-tab.active { background: var(--btn-bg); color: var(--btn-fg); border-color: transparent; }
+
+    /* Code blocks & SVG zoom viewport */
+    pre {
+      margin: 0;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-code);
+      color: var(--ink);
+      font-size: 12px;
+      line-height: 1.55;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .zoom-group { display: flex; align-items: center; gap: 5px; }
+    .mini-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: transform 120ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+    }
+    .mini-btn:active { transform: scale(0.96); }
+    .mini-btn.active { background: var(--btn-bg); color: var(--btn-fg); border-color: transparent; }
+    .svg-box {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 10px;
+      border: 1px solid var(--border);
+      overflow: auto;
+      max-height: 62dvh;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-x pan-y pinch-zoom;
+    }
+    .svg-box img { display: block; height: auto; transform-origin: top left; }
+
+    /* Rich backlog & tech architecture cards */
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi-box {
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .kpi-label { font-size: 10.5px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.06em; }
+    .kpi-val { font-size: 14px; font-weight: 700; margin-top: 3px; color: var(--ink); }
+
+    .ticket-card {
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      border-radius: 12px;
+      padding: 11px 12px;
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ticket-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+    }
+    .tag.p0 { background: var(--err-soft); color: var(--err); border-color: transparent; }
+    .tag.p1 { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+    .tag.p2 { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .tag.epic { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .ticket-title { font-size: 13.5px; font-weight: 600; line-height: 1.38; color: var(--ink); }
+    .ticket-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--ink-muted); }
+
+    details.sub-box { margin-top: 4px; }
+    details.sub-box summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      padding: 4px 0;
+      list-style: none;
+    }
+    details.sub-box ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+
+    .layer-card {
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      border-radius: 12px;
+      padding: 11px 12px;
+      margin-top: 8px;
+    }
+    .layer-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .layer-name { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+    .layer-tech { font-size: 14px; font-weight: 700; color: var(--ink); }
+    .layer-body { font-size: 12.5px; color: var(--ink-muted); margin-top: 5px; line-height: 1.45; }
+    .layer-alt { font-size: 11.5px; color: var(--ink-faint); margin-top: 4px; }
+
+    .alert { border-radius: 12px; padding: 11px 13px; font-size: 13px; line-height: 1.4; background: var(--err-soft); color: var(--err); }
+    .alert.ok { background: var(--ok-soft); color: var(--ok); }
+
+    /* Bottom thumb-zone navigation (Jakob's Law) */
+    nav.bottom-nav {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .nav-btn {
+      min-height: 58px;
+      border: 0;
+      background: transparent;
+      color: var(--ink-faint);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: color 150ms ease-out, transform 120ms ease-out;
+    }
+    .nav-btn:active { transform: scale(0.95); }
+    .nav-btn.active { color: var(--accent); }
+
+    .pair-screen {
+      max-width: 420px;
+      width: 100%;
+      margin: 28px auto;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 2.5L20.5 19.5H16.2L12 10.6L7.8 19.5H3.5L12 2.5Z" fill="currentColor"/>
+        <circle cx="12" cy="18.2" r="2.2" fill="var(--accent)"/>
+      </svg>
+      <span>SunuArchi</span>
+      <span class="brand-tag mono">Remote</span>
+    </div>
+    <div class="header-right">
+      <span class="badge"><span id="connDot" class="dot"></span><span id="connLabel">Connexion…</span></span>
+      <button id="themeBtn" class="icon-btn" type="button" aria-label="Changer de thème">
+        <svg id="themeIconSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="hidden" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+        </svg>
+        <svg id="themeIconMoon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="pairView" class="hidden">
+    <div class="pair-screen card">
+      <div style="display:flex;justify-content:center;">
+        <div style="width:48px;height:48px;border-radius:14px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>
+          </svg>
+        </div>
+      </div>
+      <h2 style="margin:0;font-size:20px;letter-spacing:-0.02em;">Appairer ce téléphone</h2>
+      <p style="margin:0;font-size:13.5px;color:var(--ink-muted);line-height:1.5;">
+        Scannez le QR Code affiché dans <strong>SunuArchi Desktop → Remote</strong> ou collez le jeton d'appairage ci-dessous.
+      </p>
+      <input id="pairTokenInput" class="text-input mono" type="password" autocomplete="off" placeholder="Jeton d'appairage PC…" />
+      <button id="pairSubmitBtn" class="pill-btn primary" style="width:100%;" type="button">Connecter au PC</button>
+      <div id="pairError" class="alert hidden"></div>
+    </div>
+  </main>
+
+  <main id="appView" class="hidden">
+    <div id="errorBanner" class="alert hidden"></div>
+
+    <!-- TAB 1: LIVE STREAM & INTERACTIVE Q&A DISCOVERY -->
+    <section id="tabLive" style="display:flex;flex-direction:column;gap:12px;">
+      <!-- Interactive Discovery Card (Claude Code Style Q&A) -->
+      <div id="discoveryCard" class="disc-card hidden">
+        <div class="section-label mono" style="margin:0;">
+          <span id="discHeader">Cadrage interactif · Tour 1</span>
+          <span id="discComplexity" class="tag epic"></span>
+        </div>
+        <p id="discSummary" style="margin:0;font-size:13px;color:var(--ink-muted);line-height:1.45;"></p>
+        <div id="discQuestions" style="display:flex;flex-direction:column;gap:12px;"></div>
+        <div style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
+          <button id="discConfirmBtn" class="pill-btn primary" style="width:100%;" type="button">
+            Valider &amp; lancer les 5 agents
+          </button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button id="discMoreBtn" class="pill-btn accent" type="button">Approfondir</button>
+            <button id="discSkipBtn" class="pill-btn" type="button">Lancer direct</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-label mono">Exécution temps réel sur votre PC</div>
+        <div id="livePrompt" style="font-size:13.5px;line-height:1.45;color:var(--ink-muted);">
+          Prêt. Décrivez un besoin depuis votre téléphone ou votre PC pour piloter les 5 agents Rust en direct.
+        </div>
+        <ul id="liveSteps" class="step-list" style="margin-top:12px;"></ul>
+      </div>
+
+      <div id="liveSummaryCard" class="card hidden">
+        <div class="section-label mono">Dernier dossier généré</div>
+        <div id="liveSummaryTitle" style="font-size:16px;font-weight:700;letter-spacing:-0.015em;"></div>
+        <p id="liveSummaryText" style="margin:6px 0 12px;font-size:13px;color:var(--ink-muted);line-height:1.45;"></p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button id="openArtBtn" class="pill-btn primary" type="button">Explorer les artefacts</button>
+          <span id="liveSummaryMeta" class="badge mono"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SESSIONS ON PC -->
+    <section id="tabSessions" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span class="section-label mono" style="margin:0;">Sessions SQLite sur votre PC</span>
+        <button id="refreshSessionsBtn" class="pill-btn" type="button">Actualiser</button>
+      </div>
+      <div id="sessionsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </section>
+
+    <!-- TAB 3: ARTIFACTS INSPECTOR (FULL PARITY) -->
+    <section id="tabArtifacts" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="tab-row" role="tablist" aria-label="Artefacts du dossier">
+        <button class="art-tab active" data-art="mcd" type="button">MCD Merise</button>
+        <button class="art-tab" data-art="arch" type="button">Arch &amp; Stack</button>
+        <button class="art-tab" data-art="sprints" type="button">Backlog Pro</button>
+        <button class="art-tab" data-art="sql" type="button">SQLite</button>
+        <button class="art-tab" data-art="uml" type="button">UML</button>
+        <button class="art-tab" data-art="rtc" type="button">Ready-to-Code</button>
+      </div>
+      <div id="artifactContent" class="card">
+        <p style="margin:0;font-size:13.5px;color:var(--ink-muted);">Sélectionnez une session ou lancez une analyse.</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="composerBar" class="composer-wrap hidden">
+    <div class="composer">
+      <div id="refineBar" class="refine-bar hidden">
+        <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Itération : <strong id="refineName"></strong></span>
+        <button id="newProjBtn" type="button">Nouveau projet</button>
+      </div>
+      <textarea id="promptInput" rows="2" placeholder="Décrivez votre projet ou une modification…"></textarea>
+      <div class="composer-actions">
+        <div class="composer-left">
+          <button id="discoveryToggleBtn" class="pill-btn accent" type="button" aria-pressed="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>
+            </svg>
+            <span>Q&amp;R</span>
+          </button>
+          <button id="micBtn" class="pill-btn hidden" type="button" aria-label="Dictée vocale">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+            <span id="micLabel">Micro</span>
+          </button>
+          <span id="voiceInfo" style="font-size:12px;color:var(--ink-muted);"></span>
+        </div>
+        <button id="sendBtn" class="pill-btn primary" type="button">
+          <span id="sendLabel">Analyser</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <nav id="bottomNav" class="bottom-nav hidden" aria-label="Navigation Remote">
+    <button class="nav-btn active" data-nav="live" type="button">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>
+      </svg>
+      <span>Live</span>
+    </button>
+    <button class="nav-btn" data-nav="sessions" type="button">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>
+      </svg>
+      <span id="navSessionsLabel">Sessions</span>
+    </button>
+    <button class="nav-btn" data-nav="artifacts" type="button">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>
+      </svg>
+      <span>Artefacts</span>
+    </button>
+  </nav>
+
+  <script>
+    (function () {
+      const state = {
+        paired: false,
+        activeNav: "live",
+        activeArt: "mcd",
+        busy: false,
+        sessions: [],
+        bundle: null,
+        refineMode: true,
+        interactiveDiscovery: true,
+        discoveryBaseNeed: "",
+        discoveryRoundNum: 0,
+        discoveryRound: null,
+        discoveryHistory: [],
+        discoveryDraft: {},
+        currentStage: null,
+        steps: [],
+        mcdZoom: 100,
+        umlSub: "class",
+        epicFilter: "ALL",
+        rtcPack: null,
+        rtcProjectId: null,
+        rtcFileIdx: 0,
+        es: null,
+        recorder: null,
+        recording: false,
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function syncThemeIcons() {
+        const isDark = document.documentElement.dataset.theme === "dark";
+        $("themeIconSun").classList.toggle("hidden", !isDark);
+        $("themeIconMoon").classList.toggle("hidden", isDark);
+        const meta = $("themeColorMeta");
+        if (meta) meta.setAttribute("content", isDark ? "#141416" : "#ffffff");
+      }
+
+      const savedTheme = localStorage.getItem("sunuarchi_remote_theme");
+      if (savedTheme === "light" || savedTheme === "dark") {
+        document.documentElement.dataset.theme = savedTheme;
+      }
+      syncThemeIcons();
+
+      $("themeBtn").onclick = () => {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        localStorage.setItem("sunuarchi_remote_theme", next);
+        syncThemeIcons();
+      };
+
+      if (navigator.mediaDevices && window.isSecureContext) {
+        $("micBtn").classList.remove("hidden");
+      }
+
+      function setConn(status, label) {
+        const dot = $("connDot");
+        dot.className = "dot" + (status === "live" ? " live" : status === "busy" ? " busy" : "");
+        $("connLabel").textContent = label;
+      }
+
+      function showError(msg) {
+        const el = $("errorBanner");
+        if (!msg) { el.classList.add("hidden"); return; }
+        el.textContent = msg;
+        el.classList.remove("hidden");
+      }
+
+      async function copyText(text, btn) {
+        try {
+          await navigator.clipboard.writeText(text);
+          const orig = btn.textContent;
+          btn.textContent = "Copié";
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        } catch {
+          showError("Copie impossible dans ce navigateur.");
+        }
+      }
+
+      function syncComposerControls() {
+        const isRefine = Boolean(state.bundle && state.refineMode);
+        $("refineBar").classList.toggle("hidden", !isRefine);
+        if (isRefine) $("refineName").textContent = state.bundle.model.name;
+        $("discoveryToggleBtn").classList.toggle("hidden", isRefine);
+        $("discoveryToggleBtn").classList.toggle("accent", state.interactiveDiscovery);
+        $("discoveryToggleBtn").setAttribute("aria-pressed", String(state.interactiveDiscovery));
+        $("sendLabel").textContent = isRefine
+          ? "Affiner"
+          : state.interactiveDiscovery ? "Cadrer" : "Exécuter";
+        $("sendBtn").disabled = state.busy;
+      }
+
+      $("discoveryToggleBtn").onclick = () => {
+        state.interactiveDiscovery = !state.interactiveDiscovery;
+        syncComposerControls();
+      };
+
+      function switchNav(name) {
+        state.activeNav = name;
+        $("tabLive").classList.toggle("hidden", name !== "live");
+        $("tabSessions").classList.toggle("hidden", name !== "sessions");
+        $("tabArtifacts").classList.toggle("hidden", name !== "artifacts");
+        $("composerBar").classList.toggle("hidden", name !== "live");
+        document.querySelectorAll(".nav-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.nav === name);
+        });
+        if (name === "sessions") loadSessions();
+        if (name === "artifacts") renderArtifacts();
+      }
+
+      document.querySelectorAll(".nav-btn").forEach((b) => {
+        b.onclick = () => switchNav(b.dataset.nav);
+      });
+      document.querySelectorAll(".art-tab").forEach((b) => {
+        b.onclick = () => {
+          state.activeArt = b.dataset.art;
+          document.querySelectorAll(".art-tab").forEach((x) => x.classList.toggle("active", x === b));
+          renderArtifacts();
+        };
+      });
+      $("openArtBtn").onclick = () => switchNav("artifacts");
+      $("refreshSessionsBtn").onclick = () => loadSessions();
+      $("newProjBtn").onclick = () => {
+        state.refineMode = false;
+        state.discoveryRound = null;
+        renderDiscovery();
+        syncComposerControls();
+      };
+
+      function renderSteps() {
+        const list = $("liveSteps");
+        list.innerHTML = "";
+        for (const s of state.steps) {
+          const li = document.createElement("li");
+          li.className = "step-item";
+          const left = document.createElement("div");
+          left.style.minWidth = "0";
+          const t = document.createElement("div");
+          t.className = "step-title";
+          t.textContent = s.agent + " · " + s.tool;
+          const d = document.createElement("div");
+          d.className = "step-detail";
+          d.textContent = s.detail || "";
+          left.append(t, d);
+          const ms = document.createElement("span");
+          ms.className = "step-ms mono";
+          ms.textContent = s.duration_ms + " ms";
+          li.append(left, ms);
+          list.appendChild(li);
+        }
+        if (state.busy && state.currentStage) {
+          const li = document.createElement("li");
+          li.className = "step-item active";
+          const t = document.createElement("div");
+          t.className = "step-title";
+          t.textContent = state.currentStage;
+          const tag = document.createElement("span");
+          tag.className = "step-ms mono";
+          tag.textContent = "En cours…";
+          li.append(t, tag);
+          list.appendChild(li);
+        }
+        syncComposerControls();
+      }
+
+      function renderSummary() {
+        if (!state.bundle) {
+          $("liveSummaryCard").classList.add("hidden");
+          return;
+        }
+        $("liveSummaryCard").classList.remove("hidden");
+        $("liveSummaryTitle").textContent = state.bundle.model.name;
+        $("liveSummaryText").textContent = state.bundle.model.summary;
+        const sqlOk = state.bundle.sql_report && state.bundle.sql_report.valid ? "SQLite OK" : "SQL à vérifier";
+        const tickets = (state.bundle.model.sprints || []).reduce((acc, s) => acc + (s.tasks || []).length, 0);
+        $("liveSummaryMeta").textContent =
+          state.bundle.model.entities.length + " entités · " + tickets + " tickets · " + sqlOk;
+      }
+
+      /* ---------- INTERACTIVE DISCOVERY (CLAUDE CODE STYLE) ---------- */
+      function initDiscoveryDraft(round) {
+        const draft = {};
+        for (const q of (round.questions || [])) {
+          const rec = (q.options || []).find((o) => o.recommended) || (q.options || [])[0];
+          draft[q.id] = {
+            question_id: q.id,
+            question: q.question,
+            selected_options: rec ? [rec.label] : [],
+            custom_answer: "",
+          };
+        }
+        state.discoveryDraft = draft;
+      }
+
+      function collectDiscoveryAnswers() {
+        return Object.values(state.discoveryDraft);
+      }
+
+      function composeEnrichedNeed(baseNeed, allAnswers) {
+        if (!allAnswers.length) return baseNeed;
+        const lines = allAnswers.map((a) => {
+          const parts = [];
+          if (a.selected_options && a.selected_options.length) parts.push(a.selected_options.join(", "));
+          if (a.custom_answer && a.custom_answer.trim()) parts.push(a.custom_answer.trim());
+          return "- " + a.question + " => " + (parts.join(" | ") || "Standard recommandé");
+        });
+        return baseNeed + "\n\nDECISIONS DE CADRAGE VALIDEES :\n" + lines.join("\n");
+      }
+
+      function renderDiscovery() {
+        const card = $("discoveryCard");
+        const r = state.discoveryRound;
+        if (!r) {
+          card.classList.add("hidden");
+          return;
+        }
+        card.classList.remove("hidden");
+        $("discHeader").textContent = "Cadrage interactif · Tour " + state.discoveryRoundNum;
+        $("discComplexity").textContent = r.detected_complexity || "Cadrage";
+        $("discSummary").textContent = r.summary || "Précisez ces choix avant que les 5 agents construisent l'architecture.";
+        const host = $("discQuestions");
+        host.innerHTML = "";
+        for (const q of (r.questions || [])) {
+          const wrap = document.createElement("div");
+          wrap.className = "disc-q";
+          if (q.category) {
+            const cat = document.createElement("div");
+            cat.className = "disc-cat mono";
+            cat.textContent = q.category;
+            wrap.appendChild(cat);
+          }
+          const title = document.createElement("div");
+          title.className = "disc-title";
+          title.textContent = q.question;
+          wrap.appendChild(title);
+
+          const entry = state.discoveryDraft[q.id] || {
+            question_id: q.id,
+            question: q.question,
+            selected_options: [],
+            custom_answer: "",
+          };
+          for (const opt of (q.options || [])) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            const isSel = entry.selected_options.includes(opt.label);
+            btn.className = "choice-btn" + (isSel ? " selected" : "");
+            const head = document.createElement("div");
+            head.className = "choice-head";
+            const lbl = document.createElement("span");
+            lbl.textContent = opt.label;
+            head.appendChild(lbl);
+            if (opt.recommended) {
+              const badge = document.createElement("span");
+              badge.className = "rec-pill mono";
+              badge.textContent = "Recommandé";
+              head.appendChild(badge);
+            }
+            btn.appendChild(head);
+            if (opt.impact) {
+              const imp = document.createElement("div");
+              imp.className = "choice-impact";
+              imp.textContent = opt.impact;
+              btn.appendChild(imp);
+            }
+            btn.onclick = () => {
+              if (q.multi_select) {
+                const idx = entry.selected_options.indexOf(opt.label);
+                if (idx >= 0) entry.selected_options.splice(idx, 1);
+                else entry.selected_options.push(opt.label);
+              } else {
+                entry.selected_options = [opt.label];
+              }
+              state.discoveryDraft[q.id] = entry;
+              renderDiscovery();
+            };
+            wrap.appendChild(btn);
+          }
+
+          if (q.allow_custom !== false) {
+            const inp = document.createElement("input");
+            inp.type = "text";
+            inp.className = "text-input";
+            inp.placeholder = "Autre précision personnalisée…";
+            inp.value = entry.custom_answer || "";
+            inp.oninput = (ev) => {
+              entry.custom_answer = ev.target.value;
+              state.discoveryDraft[q.id] = entry;
+            };
+            wrap.appendChild(inp);
+          }
+          host.appendChild(wrap);
+        }
+        $("discConfirmBtn").disabled = state.busy;
+        $("discMoreBtn").disabled = state.busy;
+        $("discSkipBtn").disabled = state.busy;
+      }
+
+      async function triggerRemoteAnalyze(needText) {
+        showError(null);
+        state.discoveryRound = null;
+        renderDiscovery();
+        try {
+          const res = await fetch("/api/remote/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ need: needText }),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || "Erreur HTTP " + res.status);
+          }
+        } catch (err) {
+          showError(err.message || "Impossible de lancer l'analyse sur le PC.");
+        }
+      }
+
+      async function runDiscoveryStep(needText, prevAnswers) {
+        showError(null);
+        state.busy = true;
+        setConn("busy", "Cadrage Q&R…");
+        syncComposerControls();
+        $("livePrompt").textContent = needText;
+        try {
+          const res = await fetch("/api/remote/discover", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ need: needText, previous_answers: prevAnswers }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || "Erreur cadrage HTTP " + res.status);
+          state.busy = false;
+          setConn("live", "PC connecté");
+          if (data.ready_to_build || !data.questions || !data.questions.length) {
+            const enriched = composeEnrichedNeed(needText, prevAnswers);
+            await triggerRemoteAnalyze(enriched);
+            return;
+          }
+          state.discoveryRoundNum += 1;
+          state.discoveryRound = data;
+          initDiscoveryDraft(data);
+          renderDiscovery();
+          syncComposerControls();
+        } catch (err) {
+          state.busy = false;
+          setConn("live", "PC connecté");
+          syncComposerControls();
+          showError(err.message || "Impossible d'interroger le moteur de cadrage.");
+        }
+      }
+
+      $("discConfirmBtn").onclick = () => {
+        const merged = state.discoveryHistory.concat(collectDiscoveryAnswers());
+        const enriched = composeEnrichedNeed(state.discoveryBaseNeed, merged);
+        triggerRemoteAnalyze(enriched);
+      };
+      $("discMoreBtn").onclick = () => {
+        state.discoveryHistory = state.discoveryHistory.concat(collectDiscoveryAnswers());
+        runDiscoveryStep(state.discoveryBaseNeed, state.discoveryHistory);
+      };
+      $("discSkipBtn").onclick = () => {
+        triggerRemoteAnalyze(state.discoveryBaseNeed);
+      };
+
+      /* ---------- ARTIFACT RENDERERS ---------- */
+      function renderMcd(box, b) {
+        const bar = document.createElement("div");
+        bar.className = "toolbar";
+        const info = document.createElement("span");
+        info.className = "mono";
+        info.style.cssText = "font-size:11.5px;color:var(--ink-muted);";
+        info.textContent = b.model.entities.length + " entités · " + (b.model.associations || []).length + " associations";
+        const zgrp = document.createElement("div");
+        zgrp.className = "zoom-group";
+        for (const pct of [100, 180, 280]) {
+          const zbtn = document.createElement("button");
+          zbtn.type = "button";
+          zbtn.className = "mini-btn mono" + (state.mcdZoom === pct ? " active" : "");
+          zbtn.textContent = pct + "%";
+          zbtn.onclick = () => { state.mcdZoom = pct; renderArtifacts(); };
+          zgrp.appendChild(zbtn);
+        }
+        bar.append(info, zgrp);
+        box.appendChild(bar);
+
+        const wrap = document.createElement("div");
+        wrap.className = "svg-box";
+        const img = document.createElement("img");
+        img.alt = "MCD Merise — " + b.model.name;
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(b.artifacts.merise_mcd_svg);
+        img.style.width = state.mcdZoom + "%";
+        img.style.maxWidth = "none";
+        wrap.appendChild(img);
+        box.appendChild(wrap);
+      }
+
+      function renderArch(box, b) {
+        const tech = b.model.tech_architecture;
+        const regenRow = document.createElement("div");
+        regenRow.style.cssText = "display:flex;gap:8px;margin-bottom:12px;";
+        const prefInput = document.createElement("input");
+        prefInput.type = "text";
+        prefInput.className = "text-input";
+        prefInput.placeholder = "Stack cible (ex: Next.js + NestJS, Laravel…)";
+        const regenBtn = document.createElement("button");
+        regenBtn.type = "button";
+        regenBtn.className = "pill-btn primary";
+        regenBtn.textContent = tech ? "Recalculer" : "Générer";
+        regenBtn.onclick = async () => {
+          regenBtn.disabled = true;
+          regenBtn.textContent = "Agent 05…";
+          showError(null);
+          try {
+            const res = await fetch("/api/remote/sessions/" + encodeURIComponent(b.project_id) + "/tech-architecture", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ stack_preference: prefInput.value.trim() || null }),
+            });
+            const updated = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(updated.error || "Erreur Agent 05");
+            state.bundle = updated;
+            state.rtcPack = null;
+            renderArtifacts();
+          } catch (e) {
+            showError(e.message || "Erreur génération architecture.");
+            regenBtn.disabled = false;
+            regenBtn.textContent = tech ? "Recalculer" : "Générer";
+          }
+        };
+        regenRow.append(prefInput, regenBtn);
+        box.appendChild(regenRow);
+
+        if (!tech) {
+          const empty = document.createElement("p");
+          empty.style.cssText = "margin:0;font-size:13px;color:var(--ink-muted);line-height:1.5;";
+          empty.textContent = "Aucune architecture technique enregistrée pour cette session. Appuyez sur « Générer » pour exécuter l'Agent 05 (Stack, Cache Redis, ADR & Cloud FCFA).";
+          box.appendChild(empty);
+          return;
+        }
+
+        const styleTitle = document.createElement("div");
+        styleTitle.style.cssText = "font-size:15px;font-weight:700;color:var(--ink);";
+        styleTitle.textContent = tech.architecture_style || "Architecture recommandée";
+        const rationale = document.createElement("p");
+        rationale.style.cssText = "margin:5px 0 12px;font-size:13px;color:var(--ink-muted);line-height:1.45;";
+        rationale.textContent = tech.architecture_rationale || "";
+        box.append(styleTitle, rationale);
+
+        if (tech.caching_strategy) {
+          const cacheCard = document.createElement("div");
+          cacheCard.className = "layer-card";
+          cacheCard.style.borderColor = "var(--accent-border)";
+          const ch = document.createElement("div");
+          ch.className = "layer-name mono";
+          ch.textContent = "Stratégie Cache & Redis";
+          const cb = document.createElement("div");
+          cb.className = "layer-body";
+          cb.textContent = tech.caching_strategy;
+          cacheCard.append(ch, cb);
+          box.appendChild(cacheCard);
+        }
+
+        if (tech.layers && tech.layers.length) {
+          const lbl = document.createElement("div");
+          lbl.className = "section-label mono";
+          lbl.style.marginTop = "14px";
+          lbl.textContent = "Stack technologique (" + tech.layers.length + " couches)";
+          box.appendChild(lbl);
+          for (const ly of tech.layers) {
+            const c = document.createElement("div");
+            c.className = "layer-card";
+            const hd = document.createElement("div");
+            hd.className = "layer-head";
+            const ln = document.createElement("span");
+            ln.className = "layer-name mono";
+            ln.textContent = ly.layer;
+            const lt = document.createElement("span");
+            lt.className = "layer-tech";
+            lt.textContent = ly.technology;
+            hd.append(ln, lt);
+            const bd = document.createElement("div");
+            bd.className = "layer-body";
+            bd.textContent = ly.justification || ly.purpose || "";
+            c.append(hd, bd);
+            if (ly.rejected_alternative) {
+              const alt = document.createElement("div");
+              alt.className = "layer-alt";
+              alt.textContent = "Écarté : " + ly.rejected_alternative;
+              c.appendChild(alt);
+            }
+            box.appendChild(c);
+          }
+        }
+
+        if (tech.hosting_estimates && tech.hosting_estimates.length) {
+          const lbl = document.createElement("div");
+          lbl.className = "section-label mono";
+          lbl.style.marginTop = "14px";
+          lbl.textContent = "Hébergement Cloud mensuel";
+          box.appendChild(lbl);
+          const grid = document.createElement("div");
+          grid.className = "kpi-grid";
+          for (const h of tech.hosting_estimates) {
+            const kb = document.createElement("div");
+            kb.className = "kpi-box";
+            const kl = document.createElement("div");
+            kl.className = "kpi-label mono";
+            kl.textContent = h.environment;
+            const kv = document.createElement("div");
+            kv.className = "kpi-val mono";
+            kv.textContent = h.monthly_fcfa || h.monthly_usd;
+            const ks = document.createElement("div");
+            ks.style.cssText = "font-size:11.5px;color:var(--ink-muted);margin-top:4px;line-height:1.35;";
+            ks.textContent = h.provider_stack;
+            kb.append(kl, kv, ks);
+            grid.appendChild(kb);
+          }
+          box.appendChild(grid);
+        }
+
+        if (tech.adrs && tech.adrs.length) {
+          const lbl = document.createElement("div");
+          lbl.className = "section-label mono";
+          lbl.style.marginTop = "14px";
+          lbl.textContent = "Décisions d'architecture (ADR)";
+          box.appendChild(lbl);
+          for (const adr of tech.adrs) {
+            const det = document.createElement("details");
+            det.className = "layer-card sub-box";
+            const sum = document.createElement("summary");
+            sum.style.color = "var(--ink)";
+            sum.textContent = (adr.id ? adr.id + " · " : "") + adr.title;
+            const body = document.createElement("div");
+            body.className = "layer-body";
+            body.textContent = adr.decision + (adr.rationale ? " — " + adr.rationale : "");
+            det.append(sum, body);
+            box.appendChild(det);
+          }
+        }
+      }
+
+      function renderBacklog(box, b) {
+        const allTasks = [];
+        for (const sp of (b.model.sprints || [])) {
+          for (const tk of (sp.tasks || [])) allTasks.push({ sp, tk });
+        }
+        const epics = Array.from(new Set(allTasks.map((x) => x.tk.epic).filter(Boolean)));
+
+        const grid = document.createElement("div");
+        grid.className = "kpi-grid";
+        const k1 = document.createElement("div");
+        k1.className = "kpi-box";
+        k1.innerHTML = '<div class="kpi-label mono">Charge totale</div>';
+        const v1 = document.createElement("div");
+        v1.className = "kpi-val mono";
+        v1.textContent = b.estimate.total_hours + " h · " + b.estimate.total_days + " j";
+        k1.appendChild(v1);
+
+        const k2 = document.createElement("div");
+        k2.className = "kpi-box";
+        k2.innerHTML = '<div class="kpi-label mono">Estimation FCFA</div>';
+        const v2 = document.createElement("div");
+        v2.className = "kpi-val mono";
+        v2.textContent = Math.round(b.estimate.min_fcfa / 1000).toLocaleString("fr-FR") + "k – " +
+          Math.round(b.estimate.max_fcfa / 1000).toLocaleString("fr-FR") + "k F";
+        k2.appendChild(v2);
+        grid.append(k1, k2);
+        box.appendChild(grid);
+
+        if (epics.length > 1) {
+          const row = document.createElement("div");
+          row.className = "tab-row";
+          row.style.marginBottom = "10px";
+          const allChip = document.createElement("button");
+          allChip.type = "button";
+          allChip.className = "mini-btn" + (state.epicFilter === "ALL" ? " active" : "");
+          allChip.textContent = "Tous (" + allTasks.length + ")";
+          allChip.onclick = () => { state.epicFilter = "ALL"; renderArtifacts(); };
+          row.appendChild(allChip);
+          for (const ep of epics) {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "mini-btn" + (state.epicFilter === ep ? " active" : "");
+            chip.textContent = ep;
+            chip.onclick = () => { state.epicFilter = ep; renderArtifacts(); };
+            row.appendChild(chip);
+          }
+          box.appendChild(row);
+        }
+
+        for (const sp of (b.model.sprints || [])) {
+          const filtered = (sp.tasks || []).filter((tk) => state.epicFilter === "ALL" || tk.epic === state.epicFilter);
+          if (!filtered.length) continue;
+          const d = document.createElement("div");
+          d.style.cssText = "padding:12px 0;border-top:1px solid var(--border);";
+          const h = document.createElement("div");
+          h.style.cssText = "font-weight:700;font-size:14px;display:flex;justify-content:space-between;gap:8px;";
+          const hl = document.createElement("span");
+          hl.textContent = "Sprint " + sp.number + " — " + sp.goal;
+          const hr = document.createElement("span");
+          hr.className = "mono";
+          hr.style.cssText = "font-size:11.5px;color:var(--ink-faint);flex-shrink:0;";
+          hr.textContent = filtered.length + " tickets";
+          h.append(hl, hr);
+          d.appendChild(h);
+
+          for (const tk of filtered) {
+            const tc = document.createElement("div");
+            tc.className = "ticket-card";
+            const top = document.createElement("div");
+            top.className = "ticket-top";
+            const tags = document.createElement("div");
+            tags.style.cssText = "display:flex;gap:5px;flex-wrap:wrap;align-items:center;";
+            if (tk.key) {
+              const kt = document.createElement("span");
+              kt.className = "tag mono";
+              kt.textContent = tk.key;
+              tags.appendChild(kt);
+            }
+            const pt = document.createElement("span");
+            const pCls = (tk.priority || "P1").toLowerCase();
+            pt.className = "tag mono " + pCls;
+            pt.textContent = tk.priority || "P1";
+            tags.appendChild(pt);
+            if (tk.epic) {
+              const et = document.createElement("span");
+              et.className = "tag epic";
+              et.textContent = tk.epic;
+              tags.appendChild(et);
+            }
+            const hrs = document.createElement("span");
+            hrs.className = "mono";
+            hrs.style.cssText = "font-size:12px;font-weight:700;color:var(--ink-muted);";
+            hrs.textContent = tk.hours + " h" + (tk.story_points ? " · " + tk.story_points + " pts" : "");
+            top.append(tags, hrs);
+
+            const title = document.createElement("div");
+            title.className = "ticket-title";
+            title.textContent = tk.title;
+
+            const meta = document.createElement("div");
+            meta.className = "ticket-meta";
+            if (tk.role) {
+              const r = document.createElement("span");
+              r.textContent = tk.role;
+              meta.appendChild(r);
+            }
+            if (tk.assignee_email) {
+              const a = document.createElement("span");
+              a.className = "mono";
+              a.textContent = tk.assignee_email;
+              meta.appendChild(a);
+            }
+            tc.append(top, title);
+            if (meta.childNodes.length) tc.appendChild(meta);
+
+            if (tk.subtasks && tk.subtasks.length) {
+              const det = document.createElement("details");
+              det.className = "sub-box";
+              const sum = document.createElement("summary");
+              sum.textContent = "Sous-tâches (" + tk.subtasks.length + ")";
+              const ul = document.createElement("ul");
+              for (const sub of tk.subtasks) {
+                const li = document.createElement("li");
+                li.textContent = sub;
+                ul.appendChild(li);
+              }
+              det.append(sum, ul);
+              tc.appendChild(det);
+            }
+            d.appendChild(tc);
+          }
+          box.appendChild(d);
+        }
+      }
+
+      async function renderReadyToCode(box, b) {
+        if (!state.rtcPack || state.rtcProjectId !== b.project_id) {
+          box.textContent = "Génération du pack Ready-to-Code…";
+          try {
+            const res = await fetch("/api/remote/sessions/" + encodeURIComponent(b.project_id) + "/ready-to-code");
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            state.rtcPack = await res.json();
+            state.rtcProjectId = b.project_id;
+            state.rtcFileIdx = 0;
+          } catch {
+            box.textContent = "Impossible de charger le pack Ready-to-Code.";
+            return;
+          }
+        }
+        box.innerHTML = "";
+        const files = state.rtcPack.files || [];
+        if (!files.length) return;
+        const row = document.createElement("div");
+        row.className = "tab-row";
+        row.style.marginBottom = "10px";
+        files.forEach((f, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mini-btn mono" + (state.rtcFileIdx === idx ? " active" : "");
+          btn.textContent = f.path;
+          btn.onclick = () => { state.rtcFileIdx = idx; renderArtifacts(); };
+          row.appendChild(btn);
+        });
+        box.appendChild(row);
+
+        const active = files[state.rtcFileIdx] || files[0];
+        const bar = document.createElement("div");
+        bar.className = "toolbar";
+        const desc = document.createElement("span");
+        desc.style.cssText = "font-size:12px;color:var(--ink-muted);";
+        desc.textContent = active.description;
+        const cbtn = document.createElement("button");
+        cbtn.type = "button";
+        cbtn.className = "mini-btn";
+        cbtn.textContent = "Copier";
+        cbtn.onclick = () => copyText(active.content, cbtn);
+        bar.append(desc, cbtn);
+        const pre = document.createElement("pre");
+        pre.className = "mono";
+        pre.textContent = active.content;
+        box.append(bar, pre);
+      }
+
+      function renderArtifacts() {
+        const box = $("artifactContent");
+        box.innerHTML = "";
+        if (!state.bundle) {
+          const p = document.createElement("p");
+          p.style.cssText = "margin:0;font-size:13.5px;color:var(--ink-muted);";
+          p.textContent = "Sélectionnez une session ou lancez une analyse.";
+          box.appendChild(p);
+          return;
+        }
+        const b = state.bundle;
+        if (state.activeArt === "mcd") {
+          renderMcd(box, b);
+        } else if (state.activeArt === "arch") {
+          renderArch(box, b);
+        } else if (state.activeArt === "sprints") {
+          renderBacklog(box, b);
+        } else if (state.activeArt === "sql") {
+          const bar = document.createElement("div");
+          bar.className = "toolbar";
+          const st = document.createElement("span");
+          st.className = "badge mono";
+          st.textContent = (b.sql_report && b.sql_report.valid ? "SQLite OK · " : "SQL · ") +
+            (b.sql_report ? b.sql_report.tables_created.length + " tables" : "");
+          const fullSql = b.artifacts.sql_ddl + "\n\n" + b.artifacts.sql_seed;
+          const cbtn = document.createElement("button");
+          cbtn.type = "button";
+          cbtn.className = "mini-btn";
+          cbtn.textContent = "Copier SQL";
+          cbtn.onclick = () => copyText(fullSql, cbtn);
+          bar.append(st, cbtn);
+          const pre = document.createElement("pre");
+          pre.className = "mono";
+          pre.textContent = fullSql;
+          box.append(bar, pre);
+        } else if (state.activeArt === "uml") {
+          const bar = document.createElement("div");
+          bar.className = "toolbar";
+          const grp = document.createElement("div");
+          grp.className = "zoom-group";
+          const modes = [
+            { id: "class", label: "Classes", content: b.artifacts.mermaid_class },
+            { id: "seq", label: "Séquence", content: b.artifacts.mermaid_sequence },
+            { id: "er", label: "MLD ER", content: b.artifacts.mermaid_er },
+          ];
+          const cur = modes.find((m) => m.id === state.umlSub) || modes[0];
+          for (const m of modes) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "mini-btn" + (cur.id === m.id ? " active" : "");
+            btn.textContent = m.label;
+            btn.onclick = () => { state.umlSub = m.id; renderArtifacts(); };
+            grp.appendChild(btn);
+          }
+          const cbtn = document.createElement("button");
+          cbtn.type = "button";
+          cbtn.className = "mini-btn";
+          cbtn.textContent = "Copier";
+          cbtn.onclick = () => copyText(cur.content || "", cbtn);
+          bar.append(grp, cbtn);
+          const pre = document.createElement("pre");
+          pre.className = "mono";
+          pre.textContent = cur.content || "";
+          box.append(bar, pre);
+        } else if (state.activeArt === "rtc") {
+          renderReadyToCode(box, b);
+        }
+      }
+
+      async function loadSessions() {
+        try {
+          const res = await fetch("/api/remote/sessions");
+          if (res.status === 401) { showPairView(); return; }
+          const data = await res.json();
+          state.sessions = Array.isArray(data) ? data : [];
+          $("navSessionsLabel").textContent = state.sessions.length ? "Sessions (" + state.sessions.length + ")" : "Sessions";
+          const list = $("sessionsList");
+          list.innerHTML = "";
+          if (state.sessions.length === 0) {
+            const p = document.createElement("p");
+            p.style.cssText = "font-size:13.5px;color:var(--ink-muted);";
+            p.textContent = "Aucune session enregistrée sur cet ordinateur.";
+            list.appendChild(p);
+            return;
+          }
+          for (const proj of state.sessions) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "session-btn" + (state.bundle && state.bundle.project_id === proj.id ? " selected" : "");
+            const n = document.createElement("div");
+            n.className = "session-name";
+            n.textContent = proj.name;
+            const s = document.createElement("div");
+            s.className = "session-summary";
+            s.textContent = proj.summary;
+            btn.append(n, s);
+            btn.onclick = () => selectSession(proj.id);
+            list.appendChild(btn);
+          }
+        } catch {
+          showError("Impossible de charger les sessions du PC.");
+        }
+      }
+
+      async function selectSession(id) {
+        showError(null);
+        try {
+          const res = await fetch("/api/remote/sessions/" + encodeURIComponent(id));
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          state.bundle = await res.json();
+          state.refineMode = true;
+          state.epicFilter = "ALL";
+          state.rtcPack = null;
+          state.steps = state.bundle.step_logs || [];
+          renderSummary();
+          renderSteps();
+          syncComposerControls();
+          switchNav("artifacts");
+        } catch {
+          showError("Chargement de la session impossible.");
+        }
+      }
+
+      function connectSSE() {
+        if (state.es) state.es.close();
+        const es = new EventSource("/remote/events");
+        state.es = es;
+        es.onopen = () => setConn(state.busy ? "busy" : "live", state.busy ? "Exécution…" : "PC connecté");
+        es.onerror = () => setConn("off", "Reconnexion…");
+        es.addEventListener("snapshot", (ev) => {
+          const snap = JSON.parse(ev.data);
+          if (snap && snap.run_id) {
+            state.busy = true;
+            state.steps = snap.completed_steps || [];
+            state.currentStage = snap.current_stage || "Exécution en cours…";
+            $("livePrompt").textContent = snap.prompt;
+            setConn("busy", "Exécution…");
+            renderSteps();
+          }
+        });
+        es.addEventListener("stream", (ev) => {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "run_started") {
+            showError(null);
+            state.busy = true;
+            state.steps = [];
+            state.currentStage = "Initialisation des 5 agents…";
+            $("livePrompt").textContent = msg.prompt;
+            setConn("busy", "Exécution…");
+            renderSteps();
+          } else if (msg.type === "stage_started") {
+            state.currentStage = msg.label;
+            renderSteps();
+          } else if (msg.type === "stage_completed") {
+            state.steps.push(msg.step);
+            renderSteps();
+          } else if (msg.type === "run_completed") {
+            state.busy = false;
+            state.currentStage = null;
+            state.bundle = msg.bundle;
+            state.refineMode = true;
+            state.epicFilter = "ALL";
+            state.rtcPack = null;
+            state.steps = msg.bundle.step_logs || state.steps;
+            setConn("live", "PC connecté");
+            renderSteps();
+            renderSummary();
+            syncComposerControls();
+            renderArtifacts();
+            loadSessions();
+          } else if (msg.type === "run_failed") {
+            state.busy = false;
+            state.currentStage = null;
+            setConn("live", "PC connecté");
+            renderSteps();
+            showError(msg.message || "Erreur lors de l'exécution sur le PC.");
+          }
+        });
+      }
+
+      $("sendBtn").onclick = async () => {
+        const text = $("promptInput").value.trim();
+        const isRefine = Boolean(state.bundle && state.refineMode);
+        if (text.length < (isRefine ? 4 : 8) || state.busy) return;
+        showError(null);
+        $("promptInput").value = "";
+        switchNav("live");
+        if (!isRefine && state.interactiveDiscovery) {
+          state.discoveryBaseNeed = text;
+          state.discoveryRoundNum = 0;
+          state.discoveryHistory = [];
+          await runDiscoveryStep(text, []);
+          return;
+        }
+        try {
+          const url = isRefine
+            ? "/api/remote/sessions/" + encodeURIComponent(state.bundle.project_id) + "/refine"
+            : "/api/remote/analyze";
+          const payload = isRefine ? { instruction: text } : { need: text };
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || "Erreur HTTP " + res.status);
+          }
+        } catch (err) {
+          $("promptInput").value = text;
+          showError(err.message || "Impossible d'envoyer la commande au PC.");
+        }
+      };
+
+      // Mobile Voice Dictation (available over HTTPS tunnel / localhost)
+      $("micBtn").onclick = async () => {
+        if (state.recording && state.recorder) {
+          state.recorder.stop();
+          state.recording = false;
+          $("micLabel").textContent = "Micro";
+          $("micBtn").classList.remove("danger");
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const chunks = [];
+          const rec = new MediaRecorder(stream);
+          rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+          rec.onstop = async () => {
+            stream.getTracks().forEach((t) => t.stop());
+            $("voiceInfo").textContent = "Transcription…";
+            const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+              try {
+                const r = await fetch("/api/remote/transcribe", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ audio_base64: reader.result, filename: "mobile_voice.webm" }),
+                });
+                const d = await r.json();
+                if (!r.ok) throw new Error(d.error || "Échec transcription");
+                const prev = $("promptInput").value.trim();
+                $("promptInput").value = prev ? prev + "\n" + d.text : d.text;
+                $("voiceInfo").textContent = "Transcrit.";
+              } catch (e) {
+                $("voiceInfo").textContent = "";
+                showError(e.message || "Transcription vocale impossible.");
+              }
+            };
+            reader.readAsDataURL(blob);
+          };
+          state.recorder = rec;
+          state.recording = true;
+          rec.start();
+          $("micLabel").textContent = "Stop";
+          $("micBtn").classList.add("danger");
+          $("voiceInfo").textContent = "Écoute…";
+        } catch {
+          showError("Accès micro refusé ou indisponible.");
+        }
+      };
+
+      function showPairView() {
+        state.paired = false;
+        setConn("off", "Non appairé");
+        $("pairView").classList.remove("hidden");
+        $("appView").classList.add("hidden");
+        $("composerBar").classList.add("hidden");
+        $("bottomNav").classList.add("hidden");
+      }
+
+      function showAppView() {
+        state.paired = true;
+        $("pairView").classList.add("hidden");
+        $("appView").classList.remove("hidden");
+        $("composerBar").classList.remove("hidden");
+        $("bottomNav").classList.remove("hidden");
+        syncComposerControls();
+        connectSSE();
+        loadSessions();
+      }
+
+      async function pairWithToken(token) {
+        const res = await fetch("/remote/pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+        if (!res.ok) throw new Error("Jeton d'appairage invalide ou expiré.");
+        showAppView();
+      }
+
+      $("pairSubmitBtn").onclick = async () => {
+        const token = $("pairTokenInput").value.trim();
+        if (!token) return;
+        $("pairError").classList.add("hidden");
+        try {
+          await pairWithToken(token);
+        } catch (e) {
+          $("pairError").textContent = e.message;
+          $("pairError").classList.remove("hidden");
+        }
+      };
+
+      async function boot() {
+        const hashMatch = location.hash.match(/pair=([a-fA-F0-9]+)/);
+        if (hashMatch) {
+          const token = hashMatch[1];
+          history.replaceState(null, "", "/remote");
+          try {
+            await pairWithToken(token);
+            return;
+          } catch (e) {
+            showPairView();
+            $("pairError").textContent = e.message;
+            $("pairError").classList.remove("hidden");
+            return;
+          }
+        }
+        const check = await fetch("/api/remote/status").catch(() => null);
+        if (check && check.ok) {
+          showAppView();
+        } else {
+          showPairView();
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>
