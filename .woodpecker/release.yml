@@ -1,0 +1,39 @@
+when:
+  - event: tag
+    ref: refs/tags/v*
+
+steps:
+  - name: build-rust-linux-binaries
+    image: rust:1-bookworm
+    environment:
+      CARGO_TERM_COLOR: always
+      CARGO_BUILD_JOBS: "2"
+    commands:
+      - cargo build --release -p sunuarchi-server -p sunuarchi-mcp
+      - mkdir -p dist-release
+      - cp target/release/sunuarchi-server dist-release/sunuarchi-server-linux-x64
+      - cp target/release/sunuarchi-mcp dist-release/sunuarchi-mcp-linux-x64
+      - sha256sum dist-release/* > dist-release/SHA256SUMS.txt
+
+  - name: package-vscode-vsix
+    image: node:22-bookworm-slim
+    commands:
+      - cd apps/vscode-extension
+      - npm ci --no-audit --no-fund
+      - npm run compile
+      - npx --yes @vscode/vsce package --no-dependencies -o ../../dist-release/sunuarchi-vscode.vsix
+
+  - name: publish-github-release
+    image: woodpeckerci/plugin-release
+    settings:
+      api_key:
+        from_secret: github_release_token
+      files:
+        - dist-release/*
+      checksum:
+        - sha256
+      draft: false
+      note: "Artefacts Linux & Extension VS Code compilés automatiquement par Woodpecker CI sur VPS."
+    depends_on:
+      - build-rust-linux-binaries
+      - package-vscode-vsix
