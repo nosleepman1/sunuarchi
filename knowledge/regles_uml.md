@@ -7,7 +7,7 @@
 - Identifiants uniques et ordonnés : UC1, UC2, UC3...
 - `<<include>>` : comportement obligatoire et réutilisé (S'authentifier, Enregistrer le paiement).
 - Ne pas créer un cas d'utilisation pour un détail technique (« Appeler l'API »).
-- 5 à 8 cas, rangés dans l'ordre logique du parcours métier.
+- 5 à 8 cas sur un projet simple (10 à 20+ cas sur un projet multi-domaines), rangés dans l'ordre logique du parcours métier.
 
 ## 2. Classes
 - Une classe par entité, avec les mêmes noms et attributs que le MCD.
@@ -23,7 +23,7 @@
 - Participants : les acteurs déclarés, puis `Interface`, `API`, `BaseDeDonnees`
   et, en cas de paiement, `Wave` ou `OrangeMoney`.
 - Un participant garde exactement le même nom dans tous les messages.
-- Décrire UN scénario principal complet, en 6 à 10 messages ordonnés.
+- Décrire UN scénario principal complet, en 6 à 10 messages ordonnés (jusqu'à 15+ messages pour une plateforme multi-domaines).
 - Toute requête importante a une réponse.
 - Scénario type d'un paiement :
   1. Client → Interface : valide le panier

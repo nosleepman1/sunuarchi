@@ -65,9 +65,9 @@ commandent, paient par Wave ou Orange Money et un livreur assure la livraison. �
   `PATCH /api/livraisons/{id}/statut`, `GET /api/commandes/{id}`
 
 ## Grille de validation (pour chaque scénario)
-- [ ] 5 à 8 entités, chacune avec `id` et au moins 3 attributs métier
-- [ ] Cardinalités normalisées et lisibles dans les deux sens
+- [ ] 5 à 8 entités sur scénario simple (15 à 35+ sur plateforme Entreprise), chacune avec `id` et au moins 3 attributs métier
+- [ ] Cardinalités normalisées (`0,1`, `1,1`, `0,n`, `1,n`) et lisibles dans les deux sens
 - [ ] Aucune clé étrangère saisie comme attribut
-- [ ] SQL validé par la sandbox sans erreur
-- [ ] MCD SVG et diagrammes UML affichés
-- [ ] 3 sprints avec priorités P0, P1, P2
+- [ ] SQL validé par la sandbox sans erreur (`PRAGMA foreign_keys = ON`)
+- [ ] MCD SVG, diagrammes UML et Architecture & Stack (Agent 05) affichés
+- [ ] 3 sprints (simple) à 5+ sprints (Entreprise) avec priorités P0, P1, P2, sous-tâches et chiffrage FCFA
