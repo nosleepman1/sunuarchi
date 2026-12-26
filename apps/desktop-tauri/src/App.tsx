@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  Code2,
+  Cpu,
   Database,
   KeyRound,
   Layers,
@@ -12,29 +14,38 @@ import {
   PanelLeft,
   PanelRightOpen,
   Share2,
+  Smartphone,
   Sun,
   X,
 } from "lucide-react";
 
 import {
   deleteProject,
+  discoverRequirements,
   fetchConnectorsStatus,
   fetchProjectArtifacts,
   fetchProjects,
   fetchProviders,
+  getRemoteStatus,
   loadProjectBundle,
   refineProject,
   renameProject,
   runAgentAnalysis,
+  subscribeStreamEvents,
 } from "./shared/api/bridge";
 import { extractErrorMessage } from "./shared/utils/errors";
 import type {
+  AgentStepLog,
   AnalysisBundle,
   ArtifactRecord,
   ConnectorStatus,
+  DiscoveryAnswer,
+  DiscoveryRound,
   ProjectRecord,
   ProviderInfo,
   ProviderKind,
+  RemoteStatus,
+  TeamMember,
 } from "./shared/schemas/sunuarchi";
 import { ProjectSidebar } from "./features/sessions/components/ProjectSidebar";
 import {
@@ -42,16 +53,25 @@ import {
   SCENARIO_PRESETS,
 } from "./features/workspace/components/PromptComposer";
 import { AgentTracePanel } from "./features/workspace/components/AgentTracePanel";
+import { DiscoveryPanel } from "./features/discovery/components/DiscoveryPanel";
 import {
   DiagramsView,
   type DiagramTab,
 } from "./features/diagrams/components/DiagramsView";
 import { SprintsEstimateView } from "./features/sprints/components/SprintsEstimateView";
+import { TechArchitectureView } from "./features/architecture/components/TechArchitectureView";
+import { ReadyToCodeView } from "./features/ready-to-code/components/ReadyToCodeView";
 import { SyncPanel } from "./features/sync/components/SyncPanel";
 import { SettingsModal } from "./features/settings/components/SettingsModal";
 import { OnboardingModal } from "./features/onboarding/components/OnboardingModal";
+import { RemoteModal } from "./features/remote/components/RemoteModal";
 
-type WorkbenchTab = "diagrams" | "sprints" | "sync";
+type WorkbenchTab =
+  | "diagrams"
+  | "architecture"
+  | "sprints"
+  | "ready_to_code"
+  | "sync";
 type ThemeMode = "dark" | "light";
 
 const THEME_STORAGE_KEY = "sunuarchi_theme_mode";
@@ -98,8 +118,22 @@ export function App() {
     useState<DiagramTab>("mcd_svg");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [isRemoteOpen, setIsRemoteOpen] = useState(false);
+  const [remoteStatus, setRemoteStatus] = useState<RemoteStatus | null>(null);
+  const [liveSteps, setLiveSteps] = useState<AgentStepLog[]>([]);
+  const [liveCurrentStage, setLiveCurrentStage] = useState<string | null>(null);
   const [refineMode, setRefineMode] = useState(true);
   const [onboardingChecked, setOnboardingChecked] = useState(false);
+  const [interactiveDiscovery, setInteractiveDiscovery] = useState(true);
+  const [pendingNeed, setPendingNeed] = useState<string | null>(null);
+  const [discoveryRound, setDiscoveryRound] = useState<DiscoveryRound | null>(
+    null
+  );
+  const [discoveryRoundNum, setDiscoveryRoundNum] = useState(0);
+  const [accumulatedAnswers, setAccumulatedAnswers] = useState<
+    DiscoveryAnswer[]
+  >([]);
+  const [draftTeamMembers, setDraftTeamMembers] = useState<TeamMember[]>([]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -112,6 +146,41 @@ export function App() {
 
   useEffect(() => {
     void refreshMeta();
+    void getRemoteStatus()
+      .then(setRemoteStatus)
+      .catch(() => {});
+
+    const unsubscribe = subscribeStreamEvents((ev) => {
+      if (ev.type === "run_started") {
+        setIsLoading(true);
+        setError(null);
+        setLiveSteps([]);
+        setLiveCurrentStage("Initialisation des agents…");
+        setLastSubmittedNeed(
+          ev.source === "remote" ? `[Téléphone] ${ev.prompt}` : ev.prompt
+        );
+      } else if (ev.type === "stage_started") {
+        setLiveCurrentStage(ev.label);
+      } else if (ev.type === "stage_completed") {
+        setLiveSteps((prev) => [...prev, ev.step]);
+      } else if (ev.type === "run_completed") {
+        setIsLoading(false);
+        setLiveCurrentStage(null);
+        setLiveSteps(ev.bundle.step_logs);
+        setBundle(ev.bundle);
+        setActiveProjectId(ev.bundle.project_id);
+        setRefineMode(true);
+        setActiveTab("diagrams");
+        setRequestedDiagramTab("mcd_svg");
+        setArtifactPaneOpen(true);
+        void refreshMeta();
+      } else if (ev.type === "run_failed") {
+        setIsLoading(false);
+        setLiveCurrentStage(null);
+        setError(ev.message);
+      }
+    });
+    return unsubscribe;
   }, []);
 
   async function refreshMeta(): Promise<void> {
@@ -162,6 +231,10 @@ export function App() {
     setLastSubmittedNeed(null);
     setError(null);
     setNeed("");
+    setPendingNeed(null);
+    setDiscoveryRound(null);
+    setDiscoveryRoundNum(0);
+    setAccumulatedAnswers([]);
     setActiveTab("diagrams");
     setArtifactPaneOpen(false);
     setArtifactMaximized(false);
@@ -212,14 +285,142 @@ export function App() {
     setArtifactPaneOpen(true);
   }
 
+  function composePromptWithAnswers(
+    baseNeed: string,
+    answers: DiscoveryAnswer[]
+  ): string {
+    const lines = answers
+      .map((a) => {
+        const parts = [...a.selected_options];
+        if (a.custom_answer.trim()) {
+          parts.push(a.custom_answer.trim());
+        }
+        return parts.length > 0 ? `- ${a.question} => ${parts.join(" ; ")}` : "";
+      })
+      .filter(Boolean);
+    if (lines.length === 0) return baseNeed;
+    return `${baseNeed}\n\nARBITRAGES VALIDÉS PAR L'UTILISATEUR :\n${lines.join("\n")}`;
+  }
+
+  async function executeFullBuild(
+    finalPrompt: string,
+    roster: TeamMember[]
+  ): Promise<void> {
+    setIsLoading(true);
+    setError(null);
+    setDiscoveryRound(null);
+    setPendingNeed(null);
+    setArchivedArtifacts([]);
+    try {
+      const result = await runAgentAnalysis(
+        finalPrompt,
+        selectedProvider,
+        roster
+      );
+      setBundle(result);
+      setActiveProjectId(result.project_id);
+      setRefineMode(true);
+      setActiveTab("diagrams");
+      setRequestedDiagramTab("mcd_svg");
+      setArtifactPaneOpen(true);
+      await refreshMeta();
+    } catch (err) {
+      setNeed(finalPrompt);
+      setError(
+        extractErrorMessage(err, "Erreur inattendue lors de l'analyse")
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleContinueDiscovery(
+    roundAnswers: DiscoveryAnswer[]
+  ): Promise<void> {
+    if (!pendingNeed || isLoading) return;
+    const merged = [...accumulatedAnswers, ...roundAnswers];
+    setAccumulatedAnswers(merged);
+    setIsLoading(true);
+    setError(null);
+    try {
+      const nextRound = await discoverRequirements(
+        pendingNeed,
+        merged,
+        selectedProvider
+      );
+      setDiscoveryRound(nextRound);
+      setDiscoveryRoundNum((n) => n + 1);
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, "Impossible d'approfondir le cadrage Q&R.")
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleConfirmDiscoveryAndBuild(
+    roundAnswers: DiscoveryAnswer[]
+  ): Promise<void> {
+    if (!pendingNeed || isLoading) return;
+    const allAnswers = [...accumulatedAnswers, ...roundAnswers];
+    const enriched = composePromptWithAnswers(pendingNeed, allAnswers);
+    setAccumulatedAnswers([]);
+    await executeFullBuild(enriched, draftTeamMembers);
+  }
+
+  async function handleSkipDiscoveryAndBuild(): Promise<void> {
+    if (!pendingNeed || isLoading) return;
+    const enriched = composePromptWithAnswers(pendingNeed, accumulatedAnswers);
+    setAccumulatedAnswers([]);
+    await executeFullBuild(enriched, draftTeamMembers);
+  }
+
   async function handleRunAnalysis(overrideNeed?: string): Promise<void> {
     const promptToRun = (overrideNeed ?? need).trim();
     const isRefining = Boolean(bundle && refineMode && !overrideNeed);
     const minChars = isRefining ? 4 : 8;
     if (promptToRun.length < minChars || isLoading) return;
 
+    // Mode Cadrage Q&R interactif (style Claude Code) sur tout nouveau projet
+    if (!isRefining && interactiveDiscovery) {
+      setIsLoading(true);
+      setError(null);
+      setBundle(null);
+      setArchivedArtifacts([]);
+      setArtifactPaneOpen(false);
+      setLastSubmittedNeed(promptToRun);
+      setPendingNeed(promptToRun);
+      setAccumulatedAnswers([]);
+      setNeed("");
+      try {
+        const round = await discoverRequirements(
+          promptToRun,
+          [],
+          selectedProvider
+        );
+        if (round.questions.length === 0) {
+          await executeFullBuild(promptToRun, draftTeamMembers);
+        } else {
+          setDiscoveryRound(round);
+          setDiscoveryRoundNum(1);
+        }
+      } catch (err) {
+        setNeed(promptToRun);
+        setPendingNeed(null);
+        setError(
+          extractErrorMessage(err, "Erreur lors du cadrage interactif Q&R")
+        );
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
+    setDiscoveryRound(null);
+    setPendingNeed(null);
     setArchivedArtifacts([]);
     setLastSubmittedNeed(promptToRun);
     setNeed("");
@@ -231,7 +432,11 @@ export function App() {
               promptToRun,
               selectedProvider
             )
-          : await runAgentAnalysis(promptToRun, selectedProvider);
+          : await runAgentAnalysis(
+              promptToRun,
+              selectedProvider,
+              draftTeamMembers
+            );
       setBundle(result);
       setActiveProjectId(result.project_id);
       setRefineMode(true);
@@ -283,7 +488,8 @@ export function App() {
 
   const hasArtifacts = bundle !== null || archivedArtifacts.length > 0;
   const showRightPane = artifactPaneOpen && hasArtifacts;
-  const isFreshWelcome = !bundle && !isLoading && !error && !lastSubmittedNeed;
+  const isFreshWelcome =
+    !bundle && !discoveryRound && !isLoading && !error && !lastSubmittedNeed;
   const activeConnectorsCount = connectorsStatus.filter(
     (c) => c.configured
   ).length;
@@ -350,6 +556,21 @@ export function App() {
 
             <button
               type="button"
+              onClick={() => setIsRemoteOpen(true)}
+              aria-label="Mode Remote téléphone"
+              title="Piloter ce PC depuis votre téléphone (QR Code)"
+              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors ${
+                remoteStatus?.running
+                  ? "border-[var(--ok-border)] bg-[var(--ok-soft)] text-[var(--ok)]"
+                  : "border-[var(--border)] bg-[var(--bg-subtle)]/70 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Remote</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
               aria-label={
                 theme === "dark"
@@ -390,10 +611,10 @@ export function App() {
           {/* Agent Conversation Canvas (centered when fresh, left split when artifact pane opens) */}
           {!artifactMaximized && (
             <section
-              className={`flex min-w-0 flex-col bg-[var(--bg-app)] ${
+              className={`min-w-0 flex-col bg-[var(--bg-app)] ${
                 showRightPane
-                  ? "w-[400px] shrink-0 border-r border-[var(--border)] xl:w-[440px]"
-                  : "flex-1"
+                  ? "hidden shrink-0 border-r border-[var(--border)] md:flex md:w-[360px] lg:w-[400px] xl:w-[440px]"
+                  : "flex flex-1"
               }`}
             >
               {isFreshWelcome ? (
@@ -415,8 +636,8 @@ export function App() {
                         Que souhaitez-vous architecturer ?
                       </h1>
                       <p className="mt-2 max-w-md text-[13.5px] leading-relaxed text-[var(--ink-muted)]">
-                        Merise MCD · UML · SQLite validé en sandbox · Sprints &amp;
-                        connecteurs — propulsé par 4 agents Rust.
+                        Merise MCD · UML · SQLite validé · Architecture &amp;
+                        Stack · Ready-to-Code — propulsé par 5 agents Rust.
                       </p>
                     </div>
 
@@ -428,6 +649,10 @@ export function App() {
                       providers={providers}
                       selectedProvider={selectedProvider}
                       onSelectProvider={setSelectedProvider}
+                      interactiveDiscovery={interactiveDiscovery}
+                      onToggleInteractiveDiscovery={() =>
+                        setInteractiveDiscovery((v) => !v)
+                      }
                     />
 
                     {/* Refined 3-Column Scenario Starter Cards */}
@@ -486,75 +711,127 @@ export function App() {
                         </div>
                       )}
 
-                      {/* Agent Execution Timeline + Summary + Inline Artifact Cards */}
-                      <div className="space-y-4">
-                        <AgentTracePanel
-                          logs={bundle?.step_logs ?? []}
-                          providerUsed={bundle?.provider_used ?? null}
-                          clarifications={
-                            bundle?.model.clarification_questions ?? []
+                      {/* Interactive Discovery Panel (Claude Code Style Q&A Loop) */}
+                      {discoveryRound && (
+                        <DiscoveryPanel
+                          key={`discovery-round-${discoveryRoundNum}`}
+                          round={discoveryRound}
+                          roundNumber={discoveryRoundNum}
+                          teamMembers={draftTeamMembers}
+                          onChangeTeamMembers={setDraftTeamMembers}
+                          isBusy={isLoading}
+                          onContinueDiscovery={(ans) =>
+                            void handleContinueDiscovery(ans)
                           }
-                          isLoading={isLoading}
+                          onConfirmAndBuild={(ans) =>
+                            void handleConfirmDiscoveryAndBuild(ans)
+                          }
+                          onSkipAndBuild={() =>
+                            void handleSkipDiscoveryAndBuild()
+                          }
                         />
+                      )}
 
-                        {bundle && !isLoading && (
-                          <div className="animate-fade-in space-y-3">
-                            <p className="text-[13px] leading-relaxed text-[var(--ink)]">
-                              <strong className="font-semibold">
-                                {bundle.model.name}
-                              </strong>{" "}
-                              — {bundle.model.summary}
-                            </p>
+                      {/* Agent Execution Timeline + Summary + Inline Artifact Cards */}
+                      {!discoveryRound && (
+                        <div className="space-y-4">
+                          <AgentTracePanel
+                            logs={
+                              isLoading
+                                ? liveSteps
+                                : (bundle?.step_logs ?? liveSteps)
+                            }
+                            liveCurrentStage={liveCurrentStage}
+                            providerUsed={bundle?.provider_used ?? null}
+                            clarifications={
+                              bundle?.model.clarification_questions ?? []
+                            }
+                            isLoading={isLoading}
+                          />
 
-                            {/* Antigravity-style Inline Artifact Cards */}
-                            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                              <ArtifactLinkCard
-                                icon={<Layers className="h-3.5 w-3.5" />}
-                                title="MCD Merise & UML"
-                                meta={`${bundle.model.entities.length} entités · 8 vues`}
-                                active={
-                                  showRightPane && activeTab === "diagrams"
-                                }
-                                onClick={() =>
-                                  openArtifact("diagrams", "mcd_svg")
-                                }
-                              />
-                              <ArtifactLinkCard
-                                icon={<Database className="h-3.5 w-3.5" />}
-                                title="Schéma SQLite"
-                                meta={
-                                  bundle.sql_report.valid
-                                    ? `Validé · ${bundle.sql_report.tables_created.length} tables`
-                                    : "Erreur SQL"
-                                }
-                                ok={bundle.sql_report.valid}
-                                active={
-                                  showRightPane &&
-                                  activeTab === "diagrams" &&
-                                  requestedDiagramTab === "sql"
-                                }
-                                onClick={() => openArtifact("diagrams", "sql")}
-                              />
-                              <ArtifactLinkCard
-                                icon={<ListTodo className="h-3.5 w-3.5" />}
-                                title="Sprints & FCFA"
-                                meta={`${bundle.model.sprints.length} sprints · ${bundle.estimate.min_fcfa.toLocaleString("fr-FR")} F`}
-                                active={
-                                  showRightPane && activeTab === "sprints"
-                                }
-                                onClick={() => openArtifact("sprints")}
-                              />
-                              <ArtifactLinkCard
-                                icon={<Share2 className="h-3.5 w-3.5" />}
-                                title="Connecteurs"
-                                meta={`${activeConnectorsCount}/5 live · Dry-Run`}
-                                active={showRightPane && activeTab === "sync"}
-                                onClick={() => openArtifact("sync")}
-                              />
+                          {bundle && !isLoading && (
+                            <div className="animate-fade-in space-y-3">
+                              <p className="text-[13px] leading-relaxed text-[var(--ink)]">
+                                <strong className="font-semibold">
+                                  {bundle.model.name}
+                                </strong>{" "}
+                                — {bundle.model.summary}
+                              </p>
+
+                              {/* Antigravity-style Inline Artifact Cards */}
+                              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                                <ArtifactLinkCard
+                                  icon={<Layers className="h-3.5 w-3.5" />}
+                                  title="MCD Merise & UML"
+                                  meta={`${bundle.model.entities.length} entités · 8 vues`}
+                                  active={
+                                    showRightPane && activeTab === "diagrams"
+                                  }
+                                  onClick={() =>
+                                    openArtifact("diagrams", "mcd_svg")
+                                  }
+                                />
+                                <ArtifactLinkCard
+                                  icon={<Database className="h-3.5 w-3.5" />}
+                                  title="Schéma SQLite"
+                                  meta={
+                                    bundle.sql_report.valid
+                                      ? `Validé · ${bundle.sql_report.tables_created.length} tables`
+                                      : "Erreur SQL"
+                                  }
+                                  ok={bundle.sql_report.valid}
+                                  active={
+                                    showRightPane &&
+                                    activeTab === "diagrams" &&
+                                    requestedDiagramTab === "sql"
+                                  }
+                                  onClick={() => openArtifact("diagrams", "sql")}
+                                />
+                                <ArtifactLinkCard
+                                  icon={<ListTodo className="h-3.5 w-3.5" />}
+                                  title="Backlog & Devis"
+                                  meta={`${bundle.model.sprints.reduce((s, sp) => s + sp.tasks.length, 0)} tickets · ${bundle.estimate.min_fcfa.toLocaleString("fr-FR")} F`}
+                                  active={
+                                    showRightPane && activeTab === "sprints"
+                                  }
+                                  onClick={() => openArtifact("sprints")}
+                                />
+                                <ArtifactLinkCard
+                                  icon={<Cpu className="h-3.5 w-3.5" />}
+                                  title="Architecture & Stack"
+                                  meta={
+                                    bundle.model.tech_architecture
+                                      ? `${bundle.model.tech_architecture.layers.length} couches · ${bundle.model.tech_architecture.adrs.length} ADR`
+                                      : "Agent 05 · Stack & Cloud"
+                                  }
+                                  active={
+                                    showRightPane &&
+                                    activeTab === "architecture"
+                                  }
+                                  onClick={() => openArtifact("architecture")}
+                                />
+                                <ArtifactLinkCard
+                                  icon={<Code2 className="h-3.5 w-3.5" />}
+                                  title="Ready-to-Code"
+                                  meta="AGENTS.md · Prisma · OpenAPI"
+                                  active={
+                                    showRightPane &&
+                                    activeTab === "ready_to_code"
+                                  }
+                                  onClick={() => openArtifact("ready_to_code")}
+                                />
+                                <ArtifactLinkCard
+                                  icon={<Share2 className="h-3.5 w-3.5" />}
+                                  title="Connecteurs"
+                                  meta={`${activeConnectorsCount}/5 live · Dry-Run`}
+                                  active={showRightPane && activeTab === "sync"}
+                                  onClick={() => openArtifact("sync")}
+                                />
+                              </div>
                             </div>
-                          </div>
-                        )}
-                      </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -577,6 +854,10 @@ export function App() {
                           bundle && refineMode ? bundle.model.name : null
                         }
                         onExitRefineMode={() => setRefineMode(false)}
+                        interactiveDiscovery={interactiveDiscovery}
+                        onToggleInteractiveDiscovery={() =>
+                          setInteractiveDiscovery((v) => !v)
+                        }
                       />
                     </div>
                   </div>
@@ -588,9 +869,9 @@ export function App() {
           {/* Contextual Right Artifact Inspector Pane (Antigravity Artifact View) */}
           {showRightPane && (
             <main className="animate-fade-in flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-panel)]">
-              <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3">
+              <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3">
                 <nav
-                  className="flex items-center gap-0.5"
+                  className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pr-1"
                   aria-label="Vues artefacts"
                 >
                   {bundle && (
@@ -598,26 +879,38 @@ export function App() {
                       <ArtifactTabButton
                         active={activeTab === "diagrams"}
                         onClick={() => setActiveTab("diagrams")}
-                        icon={<Layers className="h-3.5 w-3.5" />}
+                        icon={<Layers className="h-3.5 w-3.5 shrink-0" />}
                         label="Diagrammes & SQL"
+                      />
+                      <ArtifactTabButton
+                        active={activeTab === "architecture"}
+                        onClick={() => setActiveTab("architecture")}
+                        icon={<Cpu className="h-3.5 w-3.5 shrink-0" />}
+                        label="Architecture & Stack"
                       />
                       <ArtifactTabButton
                         active={activeTab === "sprints"}
                         onClick={() => setActiveTab("sprints")}
-                        icon={<ListTodo className="h-3.5 w-3.5" />}
-                        label="Sprints & FCFA"
+                        icon={<ListTodo className="h-3.5 w-3.5 shrink-0" />}
+                        label="Backlog & Devis"
+                      />
+                      <ArtifactTabButton
+                        active={activeTab === "ready_to_code"}
+                        onClick={() => setActiveTab("ready_to_code")}
+                        icon={<Code2 className="h-3.5 w-3.5 shrink-0" />}
+                        label="Ready-to-Code"
                       />
                       <ArtifactTabButton
                         active={activeTab === "sync"}
                         onClick={() => setActiveTab("sync")}
-                        icon={<Share2 className="h-3.5 w-3.5" />}
+                        icon={<Share2 className="h-3.5 w-3.5 shrink-0" />}
                         label="Connecteurs"
                       />
                     </>
                   )}
                 </nav>
 
-                <div className="flex items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1">
                   {bundle?.sql_report.valid && (
                     <span className="mr-1 hidden items-center gap-1 rounded-full bg-[var(--ok-soft)] px-2 py-0.5 font-mono text-[10px] text-[var(--ok)] xl:inline-flex">
                       <CheckCircle2 className="h-3 w-3" /> SQLite OK
@@ -662,8 +955,21 @@ export function App() {
                         requestedTab={requestedDiagramTab}
                       />
                     )}
+                    {activeTab === "architecture" && (
+                      <TechArchitectureView
+                        bundle={bundle}
+                        selectedProvider={selectedProvider}
+                        onBundleUpdated={setBundle}
+                      />
+                    )}
                     {activeTab === "sprints" && (
-                      <SprintsEstimateView bundle={bundle} />
+                      <SprintsEstimateView
+                        bundle={bundle}
+                        onBundleUpdated={setBundle}
+                      />
+                    )}
+                    {activeTab === "ready_to_code" && (
+                      <ReadyToCodeView bundle={bundle} />
                     )}
                     {activeTab === "sync" && (
                       <SyncPanel
@@ -724,6 +1030,12 @@ export function App() {
           void refreshMeta();
         }}
       />
+
+      <RemoteModal
+        open={isRemoteOpen}
+        onClose={() => setIsRemoteOpen(false)}
+        onStatusChange={setRemoteStatus}
+      />
     </div>
   );
 }
@@ -764,7 +1076,7 @@ function ArtifactTabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors ${
+      className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.97] ${
         active
           ? "bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)]"
           : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"

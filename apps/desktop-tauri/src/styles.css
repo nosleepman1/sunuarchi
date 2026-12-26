@@ -118,6 +118,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .welcome-dot-field {
   background-image: radial-gradient(var(--welcome-dot) 1.2px, transparent 1.2px);
   background-size: 26px 26px;
