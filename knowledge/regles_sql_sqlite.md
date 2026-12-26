@@ -47,8 +47,9 @@ CREATE TABLE commande_produit (
 | VARCHAR(120) | TEXT (SQLite ignore la longueur) |
 | DATETIME DEFAULT NOW() | TEXT DEFAULT CURRENT_TIMESTAMP |
 | INDEX dans CREATE TABLE | CREATE INDEX séparé |
+| Colonne après `FOREIGN KEY (...)` | Interdit en SQLite : toutes les colonnes d'abord, toutes les contraintes de table à la fin |
 
-Les clés étrangères exigent PRAGMA foreign_keys = ON (activé par la sandbox SunuArchi).
+Les clés étrangères exigent `PRAGMA foreign_keys = ON` (activé par la sandbox SunuArchi). En cas de référence circulaire entre deux tables, rendre la clé étrangère de retour nullable.
 
 ## 3. Données de test (seed.sql)
 

@@ -1,16 +1,17 @@
 # Scénarios de test BDD (PRAGMA foreign_keys = ON)
 ## 1. Table parente absente au moment de l'insertion
 ```sql
-CREATE TABLE commande (id INTEGER PRIMARY KEY, client_id INTEGER REFERENCES client(id));
-INSERT INTO commande VALUES (1, NULL);
+CREATE TABLE commande (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES client(id));
+INSERT INTO commande VALUES (1, 1);
 CREATE TABLE client (id INTEGER PRIMARY KEY);
 ```
-Erreur attendue : `no such table: main.client`
-Correction : créer la table parente en premier.
+Erreur attendue (`PRAGMA foreign_keys = ON`) : `no such table: main.client`
+Correction : créer la table parente et y insérer l'enregistrement avant l'enfant.
 ```sql
 CREATE TABLE client (id INTEGER PRIMARY KEY);
-CREATE TABLE commande (id INTEGER PRIMARY KEY, client_id INTEGER REFERENCES client(id));
-INSERT INTO commande VALUES (1, NULL);
+CREATE TABLE commande (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES client(id));
+INSERT INTO client VALUES (1);
+INSERT INTO commande VALUES (1, 1);
 ```
 ## 2. Mot-clé MySQL AUTO_INCREMENT
 ```sql

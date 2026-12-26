@@ -57,7 +57,13 @@ pub async fn validate_or_autofix_sql(
         }
 
         let fix_start = Instant::now();
-        let system_prompt = loader.load_prompt("03_ingenieur_bdd.md", DEFAULT_SQL_FIXER_PROMPT);
+        let base_prompt = loader.load_prompt("03_ingenieur_bdd.md", DEFAULT_SQL_FIXER_PROMPT);
+        let sql_knowledge = loader.load_knowledge(&["regles_sql_sqlite.md"]);
+        let system_prompt = if sql_knowledge.is_empty() {
+            base_prompt
+        } else {
+            format!("{base_prompt}\n\n{sql_knowledge}")
+        };
         let user_prompt = format!(
             "Script SQLite qui a échoué :\n{current_ddl}\n\nErreur exacte renvoyée par SQLite :\n{err_summary}\n\nRenvoie uniquement le script CREATE TABLE corrigé."
         );
