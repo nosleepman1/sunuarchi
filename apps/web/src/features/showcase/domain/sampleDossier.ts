@@ -14,6 +14,48 @@ const RAW_DOSSIER = {
   totalDays: 28,
   estimateMinFcfa: 2_450_000,
   estimateMaxFcfa: 3_600_000,
+  architectureStyle: "Monolithe Modulaire Hexagonale (Clean Architecture)",
+  cachingStrategy:
+    "Redis 7 pour créneaux disponibles (TTL 60 s, invalidation à la réservation), sessions RBAC et rate-limiting OTP. Paiements Mobile Money et dossiers médicaux exclus du cache (ACID PostgreSQL strict).",
+  techLayers: [
+    {
+      layer: "Frontend Web",
+      technology: "Next.js 15 + TypeScript + Tailwind",
+      rationale: "SSR rapide pour le portail patient et back-office clinique réactif.",
+      rejectedAlternative: "SPA React seule (SEO & temps de chargement initial moindres)",
+    },
+    {
+      layer: "Backend API",
+      technology: "NestJS (Modulaire) + OpenAPI 3.1",
+      rationale: "Guards RBAC stricts par spécialité, webhooks Wave/OM idempotents et contrats typés.",
+      rejectedAlternative: "Microservices distribués (sur-ingénierie pour 1 clinique)",
+    },
+    {
+      layer: "Base de données",
+      technology: "PostgreSQL 16 + Prisma ORM",
+      rationale: "Intégrité référentielle forte et contrainte UNIQUE anti-chevauchement sur l'agenda.",
+      rejectedAlternative: "MongoDB (relations médicales & facturation fortement transactionnelles)",
+    },
+    {
+      layer: "Cache & Files",
+      technology: "Redis 7 + BullMQ",
+      rationale: "Verrous courts sur créneaux, rappels SMS/WhatsApp asynchrones et rate-limiting.",
+      rejectedAlternative: "Cache en mémoire Node.js (perdu au redémarrage / non partagé)",
+    },
+  ],
+  readyToCodeSnippet: `# AGENTS.md — MedLink (généré par SunuArchi)
+
+## 1. Architecture & Règles non négociables
+- Style : Monolithe Modulaire · PostgreSQL 16 + Prisma · Redis 7
+- Anti-conflit : UNIQUE(id_medecin, date_heure) appliqué en base ET verrou court Redis
+- Paiements Wave / Orange Money : idempotency_key obligatoire, zéro cache sur transactions
+
+## 2. Fichiers générés dans le pack Ready-to-Code
+- AGENTS.md & CLAUDE.md     → Garde-fous pour Antigravity, Claude Code & Codex
+- ARCHITECTURE.md           → Stack, stratégie Redis, 5 ADR & budget Cloud FCFA
+- prisma/schema.prisma      → 5 modèles 3FN + relations prêts pour prisma migrate
+- openapi.yaml              → Contrat REST OpenAPI 3.1.0 typé
+- BACKLOG.md                → 3 sprints, tickets chiffrés & critères d'acceptation`,
   sqlDdl: `PRAGMA foreign_keys = ON;
 
 CREATE TABLE patient (
