@@ -35,11 +35,15 @@ const ROLE_OPTIONS = [
 
 interface SprintsEstimateViewProps {
   bundle: AnalysisBundle;
+  workspaceDir?: string | null;
+  onPreviewPdf?: (html: string, title: string) => void;
   onBundleUpdated?: (updated: AnalysisBundle) => void;
 }
 
 export function SprintsEstimateView({
   bundle,
+  workspaceDir = null,
+  onPreviewPdf,
   onBundleUpdated,
 }: SprintsEstimateViewProps) {
   const { estimate, model } = bundle;
@@ -163,10 +167,10 @@ export function SprintsEstimateView({
               </div>
               <div>
                 <div className="text-[10px] tracking-wider text-[var(--ink-faint)] uppercase">
-                  Durée estimée
+                  Durée ({estimate.team_size ?? 2} devs)
                 </div>
                 <div className="mt-0.5 font-mono text-sm font-bold text-[var(--ink)]">
-                  ~{estimate.total_days} j
+                  ~{estimate.estimated_weeks ?? Math.max(1, Math.ceil(estimate.total_days / 5))} sem. ({estimate.total_days} j/h)
                 </div>
               </div>
             </div>
@@ -533,6 +537,8 @@ export function SprintsEstimateView({
       <QuoteBuilderModal
         open={quoteOpen}
         bundle={bundle}
+        workspaceDir={workspaceDir}
+        onPreviewInPane={onPreviewPdf}
         onClose={() => setQuoteOpen(false)}
       />
     </div>

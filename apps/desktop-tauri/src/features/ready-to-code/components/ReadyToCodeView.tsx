@@ -8,6 +8,8 @@ import {
   Download,
   FileCode2,
   FolderDown,
+  FolderOpen,
+  FolderSync,
   Loader2,
   Terminal,
 } from "lucide-react";
@@ -15,26 +17,38 @@ import {
 import {
   exportReadyToCodePack,
   fetchReadyToCodePack,
+  materializeProjectWorkspace,
+  openPathInExplorer,
 } from "../../../shared/api/bridge";
 import { extractErrorMessage } from "../../../shared/utils/errors";
 import type {
   AnalysisBundle,
   ExportSummary,
+  MaterializeWorkspaceResult,
   ReadyToCodePack,
 } from "../../../shared/schemas/sunuarchi";
 
 interface ReadyToCodeViewProps {
   bundle: AnalysisBundle;
+  workspaceDir?: string | null;
+  onRequestSelectWorkspace?: () => void;
 }
 
-export function ReadyToCodeView({ bundle }: ReadyToCodeViewProps) {
+export function ReadyToCodeView({
+  bundle,
+  workspaceDir = null,
+  onRequestSelectWorkspace,
+}: ReadyToCodeViewProps) {
   const [pack, setPack] = useState<ReadyToCodePack | null>(null);
   const [selectedPath, setSelectedPath] = useState<string>("AGENTS.md");
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
+  const [isMaterializing, setIsMaterializing] = useState(false);
   const [exportSummary, setExportSummary] = useState<ExportSummary | null>(
     null
   );
+  const [materializeResult, setMaterializeResult] =
+    useState<MaterializeWorkspaceResult | null>(null);
   const [copied, setCopied] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +106,31 @@ export function ReadyToCodeView({ bundle }: ReadyToCodeViewProps) {
     }
   }
 
+  async function handleMaterializeWorkspace(): Promise<void> {
+    if (!workspaceDir) {
+      onRequestSelectWorkspace?.();
+      return;
+    }
+    setIsMaterializing(true);
+    setError(null);
+    try {
+      const res = await materializeProjectWorkspace(
+        bundle.project_id,
+        workspaceDir
+      );
+      setMaterializeResult(res);
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          "Impossible d'initialiser le dossier de travail du projet."
+        )
+      );
+    } finally {
+      setIsMaterializing(false);
+    }
+  }
+
   async function handleCopyCurrent(): Promise<void> {
     if (!currentFile) return;
     await navigator.clipboard.writeText(currentFile.content);
@@ -144,20 +183,60 @@ export function ReadyToCodeView({ bundle }: ReadyToCodeViewProps) {
             </p>
           </div>
 
-          <button
-            type="button"
-            disabled={isExporting}
-            onClick={() => void handleExportDisk()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--btn-solid-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--btn-solid-fg)] transition-transform hover:bg-[var(--btn-solid-hover)] active:scale-[0.97] disabled:opacity-40"
-          >
-            {isExporting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <FolderDown className="h-3.5 w-3.5" />
-            )}
-            <span>Exporter le dossier sur disque</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isMaterializing}
+              onClick={() => void handleMaterializeWorkspace()}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--btn-solid-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--btn-solid-fg)] transition-transform hover:bg-[var(--btn-solid-hover)] active:scale-[0.97] disabled:opacity-40"
+            >
+              {isMaterializing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FolderSync className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {workspaceDir
+                  ? "Initialiser dossier projet (.agent + CLAUDE.md)"
+                  : "Lier un dossier PC & initialiser"}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={isExporting}
+              onClick={() => void handleExportDisk()}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40"
+            >
+              {isExporting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FolderDown className="h-3.5 w-3.5" />
+              )}
+              <span>Exports locaux</span>
+            </button>
+          </div>
         </div>
+        {materializeResult && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--ok-soft)] px-4 py-2 text-xs text-[var(--ok)]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px]">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {materializeResult.files_written.length} fichiers créés dans{" "}
+                {materializeResult.workspace_dir}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                void openPathInExplorer(materializeResult.workspace_dir)
+              }
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--ok)]/40 bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]"
+            >
+              <FolderOpen className="h-3 w-3" />
+              Ouvrir dossier
+            </button>
+          </div>
+        )}
 
         {/* Kickoff Prompt Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">

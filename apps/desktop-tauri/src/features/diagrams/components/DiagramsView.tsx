@@ -10,8 +10,9 @@ import {
   ZoomOut,
 } from "lucide-react";
 
+import { generateNativePdf } from "../../../shared/api/bridge";
 import type { AnalysisBundle } from "../../../shared/schemas/sunuarchi";
-import { openPrintableArchitectureDossier } from "../domain/dossierHtml";
+import { buildPrintableDossierHtml } from "../domain/dossierHtml";
 import { MermaidCanvas } from "./MermaidCanvas";
 
 export type DiagramTab =
@@ -92,9 +93,16 @@ const DIAGRAM_TABS: readonly {
 interface DiagramsViewProps {
   bundle: AnalysisBundle;
   requestedTab?: DiagramTab;
+  workspaceDir?: string | null;
+  onPreviewPdf?: (html: string, title: string) => void;
 }
 
-export function DiagramsView({ bundle, requestedTab }: DiagramsViewProps) {
+export function DiagramsView({
+  bundle,
+  requestedTab,
+  workspaceDir = null,
+  onPreviewPdf,
+}: DiagramsViewProps) {
   const [active, setActive] = useState<DiagramTab>(requestedTab ?? "mcd_svg");
   const [copied, setCopied] = useState(false);
   const [zoom, setZoom] = useState(100);
@@ -211,8 +219,16 @@ export function DiagramsView({ bundle, requestedTab }: DiagramsViewProps) {
 
           <button
             type="button"
-            onClick={() => openPrintableArchitectureDossier(bundle)}
-            title="Ouvrir le dossier d'architecture complet prêt à imprimer / enregistrer en PDF"
+            onClick={() => {
+              const html = buildPrintableDossierHtml(bundle);
+              const title = `${bundle.model.name}_Dossier_Architecture`;
+              if (onPreviewPdf) {
+                onPreviewPdf(html, title);
+              } else {
+                void generateNativePdf(html, title, workspaceDir, true);
+              }
+            }}
+            title="Prévisualiser et compiler le dossier d'architecture en vrai PDF"
             className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[var(--btn-solid-bg)] px-3 text-xs font-medium text-[var(--btn-solid-fg)] transition-[transform,background-color] duration-150 hover:bg-[var(--btn-solid-hover)] active:scale-[0.97]"
           >
             <FileText className="h-3.5 w-3.5" /> Dossier PDF

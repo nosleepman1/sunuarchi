@@ -27,11 +27,59 @@ export const ProjectRecordSchema = z.object({
   domain: z.string(),
   budget_min_fcfa: z.number(),
   budget_max_fcfa: z.number(),
+  workspace_dir: z.string().nullable().optional().default(null),
   created_at: z.string(),
   updated_at: z.string(),
 });
 
 export type ProjectRecord = z.infer<typeof ProjectRecordSchema>;
+
+export const SessionRecordSchema = z.object({
+  id: z.string(),
+  project_id: z.string(),
+  provider: z.string(),
+  status: z.string(),
+  created_at: z.string(),
+});
+
+export type SessionRecord = z.infer<typeof SessionRecordSchema>;
+
+export const DirectoryEntrySchema = z.object({
+  name: z.string(),
+  path: z.string(),
+  is_dir: z.boolean(),
+});
+
+export type DirectoryEntry = z.infer<typeof DirectoryEntrySchema>;
+
+export const BrowseDirectoryResultSchema = z.object({
+  current_path: z.string(),
+  parent_path: z.string().nullable(),
+  entries: z.array(DirectoryEntrySchema),
+  quick_roots: z.array(DirectoryEntrySchema),
+});
+
+export type BrowseDirectoryResult = z.infer<typeof BrowseDirectoryResultSchema>;
+
+export const MaterializeWorkspaceResultSchema = z.object({
+  workspace_dir: z.string(),
+  files_written: z.array(z.string()),
+  total_bytes: z.number(),
+});
+
+export type MaterializeWorkspaceResult = z.infer<
+  typeof MaterializeWorkspaceResultSchema
+>;
+
+export const NativePdfResultSchema = z.object({
+  pdf_path: z.string(),
+  html_path: z.string(),
+  engine: z.string(),
+  size_bytes: z.number(),
+  opened: z.boolean(),
+});
+
+export type NativePdfResult = z.infer<typeof NativePdfResultSchema>;
 
 export const ArtifactRecordSchema = z.object({
   id: z.string(),
@@ -213,6 +261,8 @@ export const SqlValidationReportSchema = z.object({
 export const CostEstimateSchema = z.object({
   total_hours: z.number(),
   total_days: z.number(),
+  team_size: z.number().optional().default(2),
+  estimated_weeks: z.number().optional().default(2),
   min_fcfa: z.number(),
   max_fcfa: z.number(),
   breakdown: z.array(

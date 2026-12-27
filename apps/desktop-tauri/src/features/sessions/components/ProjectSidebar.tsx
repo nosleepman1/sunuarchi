@@ -1,10 +1,16 @@
 import { useState } from "react";
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Database,
-  KeyRound,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  MessageSquare,
   Pencil,
   Search,
+  Settings2,
   SquarePen,
   Trash2,
   X,
@@ -13,13 +19,19 @@ import {
 import type {
   ProjectRecord,
   ProviderInfo,
+  SessionRecord,
 } from "../../../shared/schemas/sunuarchi";
 
 interface ProjectSidebarProps {
+  width: number;
   providers: ProviderInfo[];
   projects: ProjectRecord[];
   activeProjectId: string | null;
+  conversationsByProject: Record<string, SessionRecord[]>;
   onSelectProject: (project: ProjectRecord) => void;
+  onCreateProjectWorkspace: () => void;
+  onBindProjectWorkspace: (project: ProjectRecord) => void;
+  onOpenWorkspaceFolder: (path: string) => void;
   onRenameProject: (projectId: string, newName: string) => Promise<void>;
   onDeleteProject: (projectId: string) => Promise<void>;
   onNewSession: () => void;
@@ -27,10 +39,15 @@ interface ProjectSidebarProps {
 }
 
 export function ProjectSidebar({
+  width,
   providers,
   projects,
   activeProjectId,
+  conversationsByProject,
   onSelectProject,
+  onCreateProjectWorkspace,
+  onBindProjectWorkspace,
+  onOpenWorkspaceFolder,
   onRenameProject,
   onDeleteProject,
   onNewSession,
@@ -40,13 +57,17 @@ export function ProjectSidebar({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [expandedProjects, setExpandedProjects] = useState<
+    Record<string, boolean>
+  >({});
 
   const normalizedQuery = query.trim().toLowerCase();
   const filteredProjects = normalizedQuery
     ? projects.filter(
         (p) =>
           p.name.toLowerCase().includes(normalizedQuery) ||
-          p.summary.toLowerCase().includes(normalizedQuery)
+          p.summary.toLowerCase().includes(normalizedQuery) ||
+          (p.workspace_dir ?? "").toLowerCase().includes(normalizedQuery)
       )
     : projects;
 
@@ -64,24 +85,42 @@ export function ProjectSidebar({
     await onDeleteProject(projectId);
   }
 
+  function folderBasename(path: string): string {
+    const parts = path.replace(/\\/g, "/").split("/").filter(Boolean);
+    return parts[parts.length - 1] ?? path;
+  }
+
   return (
-    <aside className="flex w-[248px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)]">
-      {/* Top Primary Action + Search */}
+    <aside
+      style={{ width }}
+      className="flex shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)]"
+    >
+      {/* Top Primary Actions: New Conversation + New PC Project */}
       <div className="space-y-2 p-3">
-        <button
-          type="button"
-          onClick={onNewSession}
-          className="flex h-9 w-full items-center justify-between rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 text-xs font-medium text-[var(--ink)] transition-[transform,background-color,border-color] duration-150 ease-out hover:bg-[var(--bg-hover)] active:scale-[0.98]"
-          style={{ boxShadow: "var(--shadow-card)" }}
-        >
-          <span className="inline-flex items-center gap-2">
-            <SquarePen className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
-            <span>Nouvelle session</span>
-          </span>
-          <kbd className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-faint)]">
-            +
-          </kbd>
-        </button>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={onNewSession}
+            className="flex h-8 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 text-[11.5px] font-medium text-[var(--ink)] transition-[transform,background-color,border-color] duration-150 ease-out hover:bg-[var(--bg-hover)] active:scale-[0.98]"
+            style={{ boxShadow: "var(--shadow-card)" }}
+          >
+            <SquarePen
+              className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
+              strokeWidth={1.75}
+            />
+            <span className="truncate">Nouveau chat</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onCreateProjectWorkspace}
+            title="Créer un projet lié à un dossier local sur votre ordinateur"
+            className="flex h-8 items-center justify-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 text-[11.5px] font-medium text-[var(--accent)] transition-[transform,background-color] duration-150 ease-out hover:opacity-90 active:scale-[0.98]"
+          >
+            <FolderPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="truncate">Projet PC</span>
+          </button>
+        </div>
 
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-faint)]" />
@@ -89,18 +128,18 @@ export function ProjectSidebar({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filtrer les sessions…"
-            aria-label="Rechercher une session"
+            placeholder="Filtrer projets & dossiers…"
+            aria-label="Rechercher un projet ou une session"
             className="h-8 w-full rounded-xl border border-transparent bg-[var(--bg-subtle)] pr-2.5 pl-8 text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] transition-[border-color,background-color] duration-150 focus:border-[var(--border-strong)] focus:bg-[var(--bg-elevated)] focus:outline-none"
           />
         </div>
       </div>
 
-      {/* Sessions List */}
+      {/* Projects & Nested Conversations Tree */}
       <div className="flex-1 overflow-y-auto px-2.5 pb-2">
         <div className="flex items-center justify-between px-2 py-1.5">
           <span className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-[var(--ink-faint)]">
-            Projets locaux
+            Projets &amp; conversations
           </span>
           <span className="font-mono text-[10px] text-[var(--ink-faint)] tabular-nums">
             {filteredProjects.length}
@@ -110,8 +149,8 @@ export function ProjectSidebar({
         {filteredProjects.length === 0 ? (
           <div className="mx-1 mt-1 rounded-xl border border-dashed border-[var(--border)] px-3 py-5 text-center text-[11.5px] leading-relaxed text-[var(--ink-faint)]">
             {projects.length === 0
-              ? "Vos architectures générées s'afficheront ici automatiquement."
-              : "Aucune session correspondante."}
+              ? "Créez un Projet PC ou lancez une conversation pour démarrer."
+              : "Aucun projet correspondant."}
           </div>
         ) : (
           <ul className="space-y-1">
@@ -119,6 +158,10 @@ export function ProjectSidebar({
               const isActive = proj.id === activeProjectId;
               const isEditing = editingId === proj.id;
               const isConfirmingDelete = confirmDeleteId === proj.id;
+              const conversations = conversationsByProject[proj.id] ?? [];
+              const isExpanded =
+                expandedProjects[proj.id] ??
+                (isActive && conversations.length > 0);
 
               return (
                 <li
@@ -190,47 +233,119 @@ export function ProjectSidebar({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-1 px-2.5 py-2">
-                      <button
-                        type="button"
-                        aria-current={isActive ? "true" : undefined}
-                        onClick={() => onSelectProject(proj)}
-                        className="flex min-w-0 flex-1 flex-col text-left"
-                      >
-                        <span className="truncate text-[12.5px] font-medium text-[var(--ink)]">
-                          {proj.name}
-                        </span>
-                        <span className="mt-0.5 truncate text-[11px] text-[var(--ink-faint)]">
-                          {proj.summary}
-                        </span>
-                      </button>
-                      <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
+                    <div className="px-2 py-1.5">
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          title="Renommer"
-                          aria-label={`Renommer ${proj.name}`}
-                          onClick={() => {
-                            setEditingId(proj.id);
-                            setEditValue(proj.name);
-                            setConfirmDeleteId(null);
-                          }}
-                          className="rounded-md p-1 text-[var(--ink-faint)] hover:bg-[var(--bg-elevated)] hover:text-[var(--ink)]"
+                          aria-label="Déplier les conversations"
+                          onClick={() =>
+                            setExpandedProjects((prev) => ({
+                              ...prev,
+                              [proj.id]: !isExpanded,
+                            }))
+                          }
+                          className="flex h-5 w-4 shrink-0 items-center justify-center rounded text-[var(--ink-faint)] hover:text-[var(--ink)]"
                         >
-                          <Pencil className="h-3 w-3" />
+                          {isExpanded ? (
+                            <ChevronDown className="h-3 w-3" />
+                          ) : (
+                            <ChevronRight className="h-3 w-3" />
+                          )}
                         </button>
                         <button
                           type="button"
-                          title="Supprimer"
-                          aria-label={`Supprimer ${proj.name}`}
-                          onClick={() => {
-                            setConfirmDeleteId(proj.id);
-                            setEditingId(null);
-                          }}
-                          className="rounded-md p-1 text-[var(--ink-faint)] hover:bg-[var(--err-soft)] hover:text-[var(--err)]"
+                          aria-current={isActive ? "true" : undefined}
+                          onClick={() => onSelectProject(proj)}
+                          className="flex min-w-0 flex-1 flex-col text-left"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <span className="truncate text-[12.5px] font-medium text-[var(--ink)]">
+                            {proj.name}
+                          </span>
+                          <span className="mt-0.5 truncate text-[10.5px] text-[var(--ink-faint)]">
+                            {proj.summary || "Prêt pour la 1ère analyse"}
+                          </span>
                         </button>
+                        <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
+                          <button
+                            type="button"
+                            title={
+                              proj.workspace_dir
+                                ? `Dossier lié : ${proj.workspace_dir}`
+                                : "Lier un dossier PC"
+                            }
+                            aria-label={`Dossier PC de ${proj.name}`}
+                            onClick={() => onBindProjectWorkspace(proj)}
+                            className="rounded-md p-1 text-[var(--ink-faint)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)]"
+                          >
+                            <Folder className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Renommer"
+                            aria-label={`Renommer ${proj.name}`}
+                            onClick={() => {
+                              setEditingId(proj.id);
+                              setEditValue(proj.name);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="rounded-md p-1 text-[var(--ink-faint)] hover:bg-[var(--bg-elevated)] hover:text-[var(--ink)]"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Supprimer"
+                            aria-label={`Supprimer ${proj.name}`}
+                            onClick={() => {
+                              setConfirmDeleteId(proj.id);
+                              setEditingId(null);
+                            }}
+                            className="rounded-md p-1 text-[var(--ink-faint)] hover:bg-[var(--err-soft)] hover:text-[var(--err)]"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
                       </div>
+
+                      {proj.workspace_dir && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenWorkspaceFolder(proj.workspace_dir!)
+                          }
+                          title={`Ouvrir ${proj.workspace_dir}`}
+                          className="mt-1 ml-5 inline-flex max-w-[calc(100%-20px)] items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-panel)]/70 px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-muted)] hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
+                        >
+                          <FolderOpen className="h-2.5 w-2.5 shrink-0 text-[var(--accent)]" />
+                          <span className="truncate">
+                            {folderBasename(proj.workspace_dir)}
+                          </span>
+                        </button>
+                      )}
+
+                      {isExpanded && conversations.length > 0 && (
+                        <ul className="mt-1.5 ml-4 space-y-0.5 border-l border-[var(--border)] pl-2.5">
+                          {conversations.slice(0, 6).map((conv, idx) => (
+                            <li key={conv.id}>
+                              <button
+                                type="button"
+                                onClick={() => onSelectProject(proj)}
+                                className="flex w-full items-center justify-between gap-1.5 rounded-md px-1.5 py-1 text-left text-[11px] text-[var(--ink-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--ink)]"
+                              >
+                                <span className="inline-flex min-w-0 items-center gap-1.5">
+                                  <MessageSquare className="h-2.5 w-2.5 shrink-0 text-[var(--ink-faint)]" />
+                                  <span className="truncate">
+                                    Itération #{conversations.length - idx}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 font-mono text-[9.5px] text-[var(--ink-faint)]">
+                                  {conv.provider}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   )}
                 </li>
@@ -262,8 +377,8 @@ export function ProjectSidebar({
           onClick={onOpenSettings}
           className="flex h-8 w-full items-center gap-2 rounded-xl px-2.5 text-xs font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98]"
         >
-          <KeyRound className="h-3.5 w-3.5" />
-          <span>Paramètres · Clés &amp; OAuth</span>
+          <Settings2 className="h-3.5 w-3.5" />
+          <span>Paramètres · Thème &amp; Clés</span>
         </button>
       </div>
     </aside>

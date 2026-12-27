@@ -3,11 +3,15 @@ import {
   Activity,
   AlertCircle,
   CheckCircle2,
+  Cpu,
   FolderOpen,
   KeyRound,
   Loader2,
+  Moon,
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
+  Sun,
   Trash2,
   X,
 } from "lucide-react";
@@ -22,6 +26,7 @@ import { extractErrorMessage } from "../../../shared/utils/errors";
 import type {
   ApiSettingItem,
   OllamaStatus,
+  ProviderInfo,
   ProviderKind,
   ProviderTestResult,
   SettingsSnapshot,
@@ -32,9 +37,30 @@ interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
+  theme?: "dark" | "light";
+  onChangeTheme?: (mode: "dark" | "light") => void;
+  providers?: ProviderInfo[];
+  selectedProvider?: ProviderKind | null;
+  onChangeSelectedProvider?: (p: ProviderKind | null) => void;
+  interactiveDiscovery?: boolean;
+  onChangeInteractiveDiscovery?: (v: boolean) => void;
 }
 
-export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
+export function SettingsModal({
+  open,
+  onClose,
+  onSaved,
+  theme = "dark",
+  onChangeTheme,
+  providers = [],
+  selectedProvider = null,
+  onChangeSelectedProvider,
+  interactiveDiscovery = true,
+  onChangeInteractiveDiscovery,
+}: SettingsModalProps) {
+  const [activeSection, setActiveSection] = useState<"preferences" | "keys">(
+    "preferences"
+  );
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [clearKeys, setClearKeys] = useState<string[]>([]);
@@ -191,18 +217,17 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
         <header className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg-subtle)]/70 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
-              <KeyRound className="h-3.5 w-3.5" />
+              <SlidersHorizontal className="h-3.5 w-3.5" />
             </span>
             <div>
               <h2
                 id="settings-modal-title"
                 className="text-sm font-bold text-[var(--ink)]"
               >
-                Paramètres · Clés API &amp; Connecteurs
+                Paramètres personnalisés &amp; Clés API
               </h2>
               <p className="text-[11px] text-[var(--ink-muted)]">
-                Enregistrées localement sur votre PC · rechargement à chaud sans
-                redémarrer
+                Thème, modèle IA par défaut, orchestration multi-agents et clés locales
               </p>
             </div>
           </div>
@@ -216,7 +241,152 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
           </button>
         </header>
 
+        {/* Sub-Navigation Tabs */}
+        <div className="flex items-center gap-1 border-b border-[var(--border)] bg-[var(--bg-panel)] px-5 py-2">
+          <button
+            type="button"
+            onClick={() => setActiveSection("preferences")}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              activeSection === "preferences"
+                ? "bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)]"
+                : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+            }`}
+          >
+            <SlidersHorizontal className="h-3 w-3" />
+            Préférences &amp; Orchestration
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection("keys")}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              activeSection === "keys"
+                ? "bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)]"
+                : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
+            }`}
+          >
+            <KeyRound className="h-3 w-3" />
+            Clés API &amp; OAuth
+          </button>
+        </div>
+
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          {activeSection === "preferences" ? (
+            <div className="space-y-4 text-xs">
+              {/* Theme Selector */}
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]/50 p-4">
+                <div className="font-semibold text-[var(--ink)]">
+                  Apparence &amp; Thème
+                </div>
+                <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                  Choisissez le contraste de l&apos;interface de travail.
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onChangeTheme?.("dark")}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 font-medium transition-colors ${
+                      theme === "dark"
+                        ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--ink)]"
+                        : "border-[var(--border)] bg-[var(--bg-panel)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    <Moon className="h-3.5 w-3.5" />
+                    Carbone Sombre
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeTheme?.("light")}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 font-medium transition-colors ${
+                      theme === "light"
+                        ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--ink)]"
+                        : "border-[var(--border)] bg-[var(--bg-panel)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    <Sun className="h-3.5 w-3.5" />
+                    Papier Clair
+                  </button>
+                </div>
+              </div>
+
+              {/* Default LLM Model Selector */}
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]/50 p-4">
+                <div className="flex items-center gap-1.5 font-semibold text-[var(--ink)]">
+                  <Cpu className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  Fournisseur LLM prioritaire
+                </div>
+                <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                  En mode Auto, SunuArchi bascule automatiquement sur le prochain moteur disponible en cas de quota ou latence.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onChangeSelectedProvider?.(null)}
+                    className={`rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+                      selectedProvider === null
+                        ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--ink)]"
+                        : "border-[var(--border)] bg-[var(--bg-panel)] text-[var(--ink-muted)]"
+                    }`}
+                  >
+                    Auto (Fallback intelligent)
+                  </button>
+                  {providers.map((p) => (
+                    <button
+                      key={p.kind}
+                      type="button"
+                      onClick={() => onChangeSelectedProvider?.(p.kind)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+                        selectedProvider === p.kind
+                          ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--ink)]"
+                          : "border-[var(--border)] bg-[var(--bg-panel)] text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          p.configured ? "bg-[var(--ok)]" : "bg-[var(--ink-faint)]"
+                        }`}
+                      />
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Orchestration & Context Graph */}
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]/50 p-4 space-y-3">
+                <div className="font-semibold text-[var(--ink)]">
+                  Mode d&apos;orchestration des 5 agents
+                </div>
+                <label className="flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={interactiveDiscovery}
+                    onChange={(e) =>
+                      onChangeInteractiveDiscovery?.(e.target.checked)
+                    }
+                    className="mt-0.5 accent-[var(--accent)]"
+                  />
+                  <div>
+                    <div className="font-medium text-[var(--ink)]">
+                      Cadrage interactif multi-étapes (style Claude / Antigravity)
+                    </div>
+                    <div className="text-[11px] text-[var(--ink-muted)]">
+                      L&apos;agent pose des questions ciblées une par une avant de lancer la modélisation complète.
+                    </div>
+                  </div>
+                </label>
+
+                <div className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--bg-panel)] px-3 py-2 text-[11px]">
+                  <span className="font-medium text-[var(--ink)]">
+                    Context Graph Pruning (SynapseCode PPR + Knapsack)
+                  </span>
+                  <span className="rounded-full bg-[var(--ok-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ok)]">
+                    Actif · -65 % tokens
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
           {snapshot && (
             <div className="flex items-start gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2 text-[11px]">
               <FolderOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
@@ -349,6 +519,8 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
                 onChange={handleDraftChange}
                 onClear={handleMarkClear}
               />
+            </>
+          )}
             </>
           )}
         </div>

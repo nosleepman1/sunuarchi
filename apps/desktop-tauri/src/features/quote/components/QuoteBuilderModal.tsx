@@ -1,11 +1,28 @@
 import { useState } from "react";
-import { FileText, Printer, X } from "lucide-react";
-
-import type { AnalysisBundle } from "../../../shared/schemas/sunuarchi";
 import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  Eye,
+  FileText,
+  FolderOpen,
+  Loader2,
+  X,
+} from "lucide-react";
+
+import {
+  generateNativePdf,
+  openPathInExplorer,
+} from "../../../shared/api/bridge";
+import { extractErrorMessage } from "../../../shared/utils/errors";
+import type {
+  AnalysisBundle,
+  NativePdfResult,
+} from "../../../shared/schemas/sunuarchi";
+import {
+  buildCommercialQuoteHtml,
   createDefaultQuoteConfig,
   formatMoney,
-  openPrintableCommercialQuote,
   type CommercialQuoteConfig,
   type QuoteAccentPreset,
   type QuoteCurrency,
@@ -14,17 +31,24 @@ import {
 interface QuoteBuilderModalProps {
   open: boolean;
   bundle: AnalysisBundle;
+  workspaceDir?: string | null;
+  onPreviewInPane?: (html: string, title: string) => void;
   onClose: () => void;
 }
 
 export function QuoteBuilderModal({
   open,
   bundle,
+  workspaceDir = null,
+  onPreviewInPane,
   onClose,
 }: QuoteBuilderModalProps) {
   const [config, setConfig] = useState<CommercialQuoteConfig>(() =>
     createDefaultQuoteConfig(bundle)
   );
+  const [isExporting, setIsExporting] = useState(false);
+  const [pdfResult, setPdfResult] = useState<NativePdfResult | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   if (!open) return null;
 
@@ -41,6 +65,54 @@ export function QuoteBuilderModal({
     value: CommercialQuoteConfig[K]
   ): void {
     setConfig((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function persistIssuer(): void {
+    try {
+      window.localStorage.setItem(
+        "sunuarchi_quote_issuer_v1",
+        JSON.stringify({
+          issuerName: config.issuerName,
+          issuerSubtitle: config.issuerSubtitle,
+          issuerAddress: config.issuerAddress,
+          issuerEmail: config.issuerEmail,
+          issuerPhone: config.issuerPhone,
+          issuerTaxId: config.issuerTaxId,
+        })
+      );
+    } catch {
+      // Ignore storage issues
+    }
+  }
+
+  async function handleGenerateNativePdf(): Promise<void> {
+    persistIssuer();
+    setIsExporting(true);
+    setPdfError(null);
+    setPdfResult(null);
+    try {
+      const html = buildCommercialQuoteHtml(bundle, config);
+      const filename = `${bundle.model.name}_Devis_${config.quoteNumber}`;
+      const res = await generateNativePdf(html, filename, workspaceDir, true);
+      setPdfResult(res);
+    } catch (err) {
+      setPdfError(
+        extractErrorMessage(
+          err,
+          "Impossible de compiler le devis PDF natif sur cette machine."
+        )
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  }
+
+  function handlePreviewRightPane(): void {
+    persistIssuer();
+    const html = buildCommercialQuoteHtml(bundle, config);
+    const filename = `${bundle.model.name}_Devis_${config.quoteNumber}`;
+    onPreviewInPane?.(html, filename);
+    onClose();
   }
 
   return (
@@ -282,10 +354,36 @@ export function QuoteBuilderModal({
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
+          {pdfError && (
+            <div className="flex items-start gap-2 rounded-xl border border-[var(--err-border)] bg-[var(--err-soft)] px-3 py-2 text-xs text-[var(--err)]">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{pdfError}</span>
+            </div>
+          )}
+
+          {pdfResult && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ok)]/30 bg-[var(--ok-soft)] px-3 py-2 text-xs text-[var(--ok)]">
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate font-mono text-[11px]">
+                  PDF enregistré ({Math.round(pdfResult.size_bytes / 1024)} Ko) :{" "}
+                  {pdfResult.pdf_path}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void openPathInExplorer(pdfResult.pdf_path)}
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--ok)]/40 bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink)]"
+              >
+                <FolderOpen className="h-3 w-3" />
+                Ouvrir
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Footer */}
-        <footer className="flex items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--bg-subtle)]/40 px-5 py-3">
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--bg-subtle)]/40 px-5 py-3">
           <button
             type="button"
             onClick={onClose}
@@ -293,13 +391,28 @@ export function QuoteBuilderModal({
           >
             Fermer
           </button>
+          {onPreviewInPane && (
+            <button
+              type="button"
+              onClick={handlePreviewRightPane}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>Aperçu à droite</span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => openPrintableCommercialQuote(bundle, config)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--btn-solid-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-solid-fg)] transition-transform hover:bg-[var(--btn-solid-hover)] active:scale-[0.97]"
+            disabled={isExporting}
+            onClick={() => void handleGenerateNativePdf()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--btn-solid-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-solid-fg)] transition-transform hover:bg-[var(--btn-solid-hover)] active:scale-[0.97] disabled:opacity-40"
           >
-            <Printer className="h-3.5 w-3.5" />
-            <span>Ouvrir &amp; Exporter en PDF A4</span>
+            {isExporting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            <span>Générer vrai PDF (.pdf)</span>
           </button>
         </footer>
       </div>

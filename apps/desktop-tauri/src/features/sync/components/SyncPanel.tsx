@@ -56,11 +56,16 @@ const TARGET_OPTIONS: readonly {
 ];
 
 interface SyncPanelProps {
-  bundle: AnalysisBundle;
+  bundle: AnalysisBundle | null;
   connectorsStatus: ConnectorStatus[];
+  onOpenSettings?: () => void;
 }
 
-export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
+export function SyncPanel({
+  bundle,
+  connectorsStatus,
+  onOpenSettings,
+}: SyncPanelProps) {
   const [selected, setSelected] = useState<SyncTarget[]>([
     "trello",
     "click_up",
@@ -84,7 +89,7 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
   }
 
   async function handleSync(): Promise<void> {
-    if (selected.length === 0) return;
+    if (!bundle || selected.length === 0) return;
     setIsSyncing(true);
     setError(null);
     try {
@@ -103,6 +108,7 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
   }
 
   async function handleExportDisk(): Promise<void> {
+    if (!bundle) return;
     setError(null);
     try {
       const summary = await exportPackToDisk(bundle);
@@ -128,14 +134,26 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleExportDisk()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] active:scale-[0.97]"
-          >
-            <FolderDown className="h-3.5 w-3.5 text-[var(--accent)]" /> Exporter
-            tout sur disque
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+              >
+                Configurer OAuth / Clés
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!bundle}
+              onClick={() => void handleExportDisk()}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] active:scale-[0.97] disabled:opacity-40"
+            >
+              <FolderDown className="h-3.5 w-3.5 text-[var(--accent)]" /> Exporter
+              tout sur disque
+            </button>
+          </div>
         </div>
 
         <div className="p-4">
@@ -213,10 +231,17 @@ export function SyncPanel({ bundle, connectorsStatus }: SyncPanelProps) {
             </div>
           )}
 
-          <div className="mt-4 flex justify-end">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            {!bundle ? (
+              <span className="text-[11px] text-[var(--ink-faint)]">
+                Lancez une analyse pour synchroniser les tickets vers vos outils.
+              </span>
+            ) : (
+              <span />
+            )}
             <button
               type="button"
-              disabled={isSyncing || selected.length === 0}
+              disabled={!bundle || isSyncing || selected.length === 0}
               onClick={() => void handleSync()}
               className="inline-flex items-center gap-2 rounded-lg bg-[var(--btn-solid-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-solid-fg)] transition-transform hover:bg-[var(--btn-solid-hover)] active:scale-[0.97] disabled:opacity-40"
             >

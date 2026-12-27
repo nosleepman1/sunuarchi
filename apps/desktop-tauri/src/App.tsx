@@ -5,6 +5,8 @@ import {
   Code2,
   Cpu,
   Database,
+  FileText,
+  FolderOpen,
   KeyRound,
   Layers,
   ListTodo,
@@ -12,6 +14,7 @@ import {
   Minimize2,
   Moon,
   PanelLeft,
+  PanelRightClose,
   PanelRightOpen,
   Share2,
   Smartphone,
@@ -20,6 +23,7 @@ import {
 } from "lucide-react";
 
 import {
+  createProjectContainer,
   deleteProject,
   discoverRequirements,
   fetchConnectorsStatus,
@@ -27,10 +31,13 @@ import {
   fetchProjects,
   fetchProviders,
   getRemoteStatus,
+  listProjectConversations,
   loadProjectBundle,
+  openPathInExplorer,
   refineProject,
   renameProject,
   runAgentAnalysis,
+  setProjectWorkspace,
   subscribeStreamEvents,
 } from "./shared/api/bridge";
 import { extractErrorMessage } from "./shared/utils/errors";
@@ -45,9 +52,11 @@ import type {
   ProviderInfo,
   ProviderKind,
   RemoteStatus,
+  SessionRecord,
   TeamMember,
 } from "./shared/schemas/sunuarchi";
 import { ProjectSidebar } from "./features/sessions/components/ProjectSidebar";
+import { WorkspaceFolderModal } from "./features/sessions/components/WorkspaceFolderModal";
 import {
   PromptComposer,
   SCENARIO_PRESETS,
@@ -62,6 +71,7 @@ import { SprintsEstimateView } from "./features/sprints/components/SprintsEstima
 import { TechArchitectureView } from "./features/architecture/components/TechArchitectureView";
 import { ReadyToCodeView } from "./features/ready-to-code/components/ReadyToCodeView";
 import { SyncPanel } from "./features/sync/components/SyncPanel";
+import { PdfPreviewPane } from "./features/quote/components/PdfPreviewPane";
 import { SettingsModal } from "./features/settings/components/SettingsModal";
 import { OnboardingModal } from "./features/onboarding/components/OnboardingModal";
 import { RemoteModal } from "./features/remote/components/RemoteModal";
@@ -70,12 +80,27 @@ type WorkbenchTab =
   | "diagrams"
   | "architecture"
   | "sprints"
+  | "pdf"
   | "ready_to_code"
   | "sync";
 type ThemeMode = "dark" | "light";
 
 const THEME_STORAGE_KEY = "sunuarchi_theme_mode";
 const ONBOARDING_DISMISSED_KEY = "sunuarchi_onboarding_dismissed";
+const LEFT_WIDTH_KEY = "sunuarchi_left_width";
+const RIGHT_WIDTH_KEY = "sunuarchi_right_width";
+
+function readStoredNumber(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const n = Number(raw);
+    if (Number.isFinite(n)) return Math.min(max, Math.max(min, n));
+  } catch {
+    // Ignore storage issues
+  }
+  return fallback;
+}
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -90,8 +115,26 @@ function getInitialTheme(): ThemeMode {
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [leftWidth, setLeftWidth] = useState<number>(() =>
+    readStoredNumber(LEFT_WIDTH_KEY, 256, 200, 400)
+  );
+  const [rightWidth, setRightWidth] = useState<number>(() =>
+    readStoredNumber(RIGHT_WIDTH_KEY, 540, 380, 920)
+  );
   const [artifactPaneOpen, setArtifactPaneOpen] = useState(false);
   const [artifactMaximized, setArtifactMaximized] = useState(false);
+  const [conversationsByProject, setConversationsByProject] = useState<
+    Record<string, SessionRecord[]>
+  >({});
+  const [workspaceModal, setWorkspaceModal] = useState<{
+    open: boolean;
+    mode: "create_project" | "bind_workspace";
+    targetProject: ProjectRecord | null;
+  }>({ open: false, mode: "create_project", targetProject: null });
+  const [customPdfPreview, setCustomPdfPreview] = useState<{
+    html: string;
+    title: string;
+  } | null>(null);
 
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [connectorsStatus, setConnectorsStatus] = useState<ConnectorStatus[]>(
@@ -454,10 +497,91 @@ export function App() {
     }
   }
 
+  function startHorizontalResize(
+    side: "left" | "right",
+    e: React.MouseEvent<HTMLDivElement>
+  ): void {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = side === "left" ? leftWidth : rightWidth;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    function onMove(ev: MouseEvent): void {
+      const delta = ev.clientX - startX;
+      if (side === "left") {
+        const next = Math.min(400, Math.max(200, startWidth + delta));
+        setLeftWidth(next);
+        try {
+          window.localStorage.setItem(LEFT_WIDTH_KEY, String(next));
+        } catch {}
+      } else {
+        const next = Math.min(920, Math.max(380, startWidth - delta));
+        setRightWidth(next);
+        try {
+          window.localStorage.setItem(RIGHT_WIDTH_KEY, String(next));
+        } catch {}
+      }
+    }
+
+    function onUp(): void {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    }
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }
+
+  async function refreshProjectConversations(projectId: string): Promise<void> {
+    try {
+      const convs = await listProjectConversations(projectId);
+      setConversationsByProject((prev) => ({ ...prev, [projectId]: convs }));
+    } catch {
+      // Ignore outside Tauri/API
+    }
+  }
+
+  function handleOpenPdfPreview(html: string, title: string): void {
+    setCustomPdfPreview({ html, title });
+    setActiveTab("pdf");
+    setArtifactPaneOpen(true);
+  }
+
+  async function handleConfirmWorkspaceModal(payload: {
+    name: string;
+    workspaceDir: string;
+  }): Promise<void> {
+    if (workspaceModal.mode === "create_project") {
+      const created = await createProjectContainer(
+        payload.name,
+        payload.workspaceDir
+      );
+      setProjects((prev) => [created, ...prev]);
+      setActiveProjectId(created.id);
+      setBundle(null);
+      setLastSubmittedNeed(null);
+      setError(null);
+      setRefineMode(false);
+    } else if (workspaceModal.targetProject) {
+      const updated = await setProjectWorkspace(
+        workspaceModal.targetProject.id,
+        payload.workspaceDir
+      );
+      setProjects((prev) =>
+        prev.map((p) => (p.id === updated.id ? updated : p))
+      );
+    }
+  }
+
   async function handleSelectProject(project: ProjectRecord): Promise<void> {
     setActiveProjectId(project.id);
-    setLastSubmittedNeed(project.summary);
+    setLastSubmittedNeed(project.summary || null);
     setError(null);
+    setCustomPdfPreview(null);
+    void refreshProjectConversations(project.id);
     try {
       const reloaded = await loadProjectBundle(project.id);
       setBundle(reloaded);
@@ -467,27 +591,28 @@ export function App() {
       setRequestedDiagramTab("mcd_svg");
       setArtifactPaneOpen(true);
     } catch (err) {
+      setBundle(null);
+      setRefineMode(false);
       try {
         const items = await fetchProjectArtifacts(project.id);
         setArchivedArtifacts(items);
         if (items.length > 0) {
           setArtifactPaneOpen(true);
-        } else {
+        } else if (!project.workspace_dir) {
           setError(
             extractErrorMessage(err, "Impossible de recharger cette session.")
           );
         }
       } catch {
         setArchivedArtifacts([]);
-        setError(
-          extractErrorMessage(err, "Impossible de recharger cette session.")
-        );
       }
     }
   }
 
-  const hasArtifacts = bundle !== null || archivedArtifacts.length > 0;
-  const showRightPane = artifactPaneOpen && hasArtifacts;
+  const activeProject =
+    projects.find((p) => p.id === activeProjectId) ?? null;
+  const activeWorkspaceDir = activeProject?.workspace_dir ?? null;
+  const showRightPane = artifactPaneOpen;
   const isFreshWelcome =
     !bundle && !discoveryRound && !isLoading && !error && !lastSubmittedNeed;
   const activeConnectorsCount = connectorsStatus.filter(
@@ -497,18 +622,44 @@ export function App() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-app)] text-[var(--ink)]">
-      {/* Left Navigation Rail (Antigravity minimal sidebar) */}
+      {/* Left Resizable Navigation Rail (Projects → Conversations + PC Workspace) */}
       {sidebarOpen && (
-        <ProjectSidebar
-          providers={providers}
-          projects={projects}
-          activeProjectId={activeProjectId}
-          onSelectProject={(p) => void handleSelectProject(p)}
-          onRenameProject={handleRenameProject}
-          onDeleteProject={handleDeleteProject}
-          onNewSession={handleNewSession}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-        />
+        <>
+          <ProjectSidebar
+            width={leftWidth}
+            providers={providers}
+            projects={projects}
+            activeProjectId={activeProjectId}
+            conversationsByProject={conversationsByProject}
+            onSelectProject={(p) => void handleSelectProject(p)}
+            onCreateProjectWorkspace={() =>
+              setWorkspaceModal({
+                open: true,
+                mode: "create_project",
+                targetProject: null,
+              })
+            }
+            onBindProjectWorkspace={(proj) =>
+              setWorkspaceModal({
+                open: true,
+                mode: "bind_workspace",
+                targetProject: proj,
+              })
+            }
+            onOpenWorkspaceFolder={(dir) => void openPathInExplorer(dir)}
+            onRenameProject={handleRenameProject}
+            onDeleteProject={handleDeleteProject}
+            onNewSession={handleNewSession}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+          />
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Redimensionner la barre latérale gauche"
+            onMouseDown={(e) => startHorizontalResize("left", e)}
+            className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-[var(--accent)]/40"
+          />
+        </>
       )}
 
       {/* Main Content Area */}
@@ -531,28 +682,57 @@ export function App() {
               <span className="font-display font-semibold tracking-[-0.02em] text-[var(--ink)]">
                 SunuArchi
               </span>
-              {bundle && (
+              {(bundle || activeProject) && (
                 <>
                   <span className="text-[var(--ink-faint)]">/</span>
                   <span className="truncate font-medium text-[var(--ink-muted)]">
-                    {bundle.model.name}
+                    {bundle?.model.name ?? activeProject?.name}
                   </span>
                 </>
+              )}
+              {activeWorkspaceDir && (
+                <button
+                  type="button"
+                  onClick={() => void openPathInExplorer(activeWorkspaceDir)}
+                  title={`Ouvrir le dossier PC : ${activeWorkspaceDir}`}
+                  className="hidden items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-muted)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--accent)] lg:inline-flex"
+                >
+                  <FolderOpen className="h-3 w-3 text-[var(--accent)]" />
+                  <span className="max-w-[160px] truncate">
+                    {activeWorkspaceDir}
+                  </span>
+                </button>
               )}
             </div>
           </div>
 
           <div className="flex items-center gap-1.5">
-            {hasArtifacts && !artifactPaneOpen && (
-              <button
-                type="button"
-                onClick={() => setArtifactPaneOpen(true)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)]"
-              >
+            <button
+              type="button"
+              onClick={() => {
+                if (!artifactPaneOpen && !bundle) {
+                  setActiveTab("sync");
+                }
+                setArtifactPaneOpen((v) => !v);
+              }}
+              title={
+                artifactPaneOpen
+                  ? "Masquer le panneau droit (Connecteurs, PDF & Artefacts)"
+                  : "Ouvrir le panneau droit (Connecteurs, PDF & Artefacts)"
+              }
+              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors ${
+                artifactPaneOpen
+                  ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+              }`}
+            >
+              {artifactPaneOpen ? (
+                <PanelRightClose className="h-3.5 w-3.5" />
+              ) : (
                 <PanelRightOpen className="h-3.5 w-3.5" />
-                <span>Artefacts</span>
-              </button>
-            )}
+              )}
+              <span>{bundle ? "Studio & PDF" : "Connecteurs"}</span>
+            </button>
 
             <button
               type="button"
@@ -606,17 +786,11 @@ export function App() {
           </div>
         </header>
 
-        {/* Split Agent Canvas + Contextual Right Artifact Inspector */}
+        {/* Dynamic Resizable Center Canvas + Right Inspector Pane */}
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Agent Conversation Canvas (centered when fresh, left split when artifact pane opens) */}
+          {/* Center Agent Conversation Canvas (always fluid flex-1) */}
           {!artifactMaximized && (
-            <section
-              className={`min-w-0 flex-col bg-[var(--bg-app)] ${
-                showRightPane
-                  ? "hidden shrink-0 border-r border-[var(--border)] md:flex md:w-[360px] lg:w-[400px] xl:w-[440px]"
-                  : "flex flex-1"
-              }`}
-            >
+            <section className="flex min-w-[300px] flex-1 flex-col bg-[var(--bg-app)]">
               {isFreshWelcome ? (
                 /* Flagship Antigravity Centered Start Canvas */
                 <div className="relative flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10">
@@ -821,6 +995,13 @@ export function App() {
                                   onClick={() => openArtifact("ready_to_code")}
                                 />
                                 <ArtifactLinkCard
+                                  icon={<FileText className="h-3.5 w-3.5" />}
+                                  title="Aperçu & Devis PDF"
+                                  meta="PDF natif + prévisualisation live"
+                                  active={showRightPane && activeTab === "pdf"}
+                                  onClick={() => openArtifact("pdf")}
+                                />
+                                <ArtifactLinkCard
                                   icon={<Share2 className="h-3.5 w-3.5" />}
                                   title="Connecteurs"
                                   meta={`${activeConnectorsCount}/5 live · Dry-Run`}
@@ -866,153 +1047,194 @@ export function App() {
             </section>
           )}
 
-          {/* Contextual Right Artifact Inspector Pane (Antigravity Artifact View) */}
+          {/* Resizable Right Studio / Connectors / Live PDF Pane (Claude Artifacts Style) */}
           {showRightPane && (
-            <main className="animate-fade-in flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-panel)]">
-              <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3">
-                <nav
-                  className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pr-1"
-                  aria-label="Vues artefacts"
-                >
-                  {bundle && (
-                    <>
-                      <ArtifactTabButton
-                        active={activeTab === "diagrams"}
-                        onClick={() => setActiveTab("diagrams")}
-                        icon={<Layers className="h-3.5 w-3.5 shrink-0" />}
-                        label="Diagrammes & SQL"
-                      />
-                      <ArtifactTabButton
-                        active={activeTab === "architecture"}
-                        onClick={() => setActiveTab("architecture")}
-                        icon={<Cpu className="h-3.5 w-3.5 shrink-0" />}
-                        label="Architecture & Stack"
-                      />
-                      <ArtifactTabButton
-                        active={activeTab === "sprints"}
-                        onClick={() => setActiveTab("sprints")}
-                        icon={<ListTodo className="h-3.5 w-3.5 shrink-0" />}
-                        label="Backlog & Devis"
-                      />
-                      <ArtifactTabButton
-                        active={activeTab === "ready_to_code"}
-                        onClick={() => setActiveTab("ready_to_code")}
-                        icon={<Code2 className="h-3.5 w-3.5 shrink-0" />}
-                        label="Ready-to-Code"
-                      />
-                      <ArtifactTabButton
-                        active={activeTab === "sync"}
-                        onClick={() => setActiveTab("sync")}
-                        icon={<Share2 className="h-3.5 w-3.5 shrink-0" />}
-                        label="Connecteurs"
-                      />
-                    </>
-                  )}
-                </nav>
-
-                <div className="flex shrink-0 items-center gap-1">
-                  {bundle?.sql_report.valid && (
-                    <span className="mr-1 hidden items-center gap-1 rounded-full bg-[var(--ok-soft)] px-2 py-0.5 font-mono text-[10px] text-[var(--ok)] xl:inline-flex">
-                      <CheckCircle2 className="h-3 w-3" /> SQLite OK
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setArtifactMaximized((m) => !m)}
-                    title={
-                      artifactMaximized ? "Restaurer le split" : "Plein écran"
-                    }
-                    aria-label="Agrandir ou restaurer le panneau d'artefacts"
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+            <>
+              {!artifactMaximized && (
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Redimensionner le panneau droit"
+                  onMouseDown={(e) => startHorizontalResize("right", e)}
+                  className="w-1 shrink-0 cursor-col-resize bg-[var(--border)] transition-colors hover:bg-[var(--accent)]/60"
+                />
+              )}
+              <main
+                style={artifactMaximized ? undefined : { width: rightWidth }}
+                className={`animate-fade-in flex min-w-0 flex-col overflow-hidden bg-[var(--bg-panel)] ${
+                  artifactMaximized ? "flex-1" : "shrink-0"
+                }`}
+              >
+                <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3">
+                  <nav
+                    className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pr-1"
+                    aria-label="Vues artefacts"
                   >
-                    {artifactMaximized ? (
-                      <Minimize2 className="h-3.5 w-3.5" />
-                    ) : (
-                      <Maximize2 className="h-3.5 w-3.5" />
+                    {bundle && (
+                      <>
+                        <ArtifactTabButton
+                          active={activeTab === "diagrams"}
+                          onClick={() => setActiveTab("diagrams")}
+                          icon={<Layers className="h-3.5 w-3.5 shrink-0" />}
+                          label="Diagrammes & SQL"
+                        />
+                        <ArtifactTabButton
+                          active={activeTab === "architecture"}
+                          onClick={() => setActiveTab("architecture")}
+                          icon={<Cpu className="h-3.5 w-3.5 shrink-0" />}
+                          label="Architecture"
+                        />
+                        <ArtifactTabButton
+                          active={activeTab === "sprints"}
+                          onClick={() => setActiveTab("sprints")}
+                          icon={<ListTodo className="h-3.5 w-3.5 shrink-0" />}
+                          label="Backlog & Devis"
+                        />
+                        <ArtifactTabButton
+                          active={activeTab === "ready_to_code"}
+                          onClick={() => setActiveTab("ready_to_code")}
+                          icon={<Code2 className="h-3.5 w-3.5 shrink-0" />}
+                          label="Ready-to-Code"
+                        />
+                      </>
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setArtifactMaximized(false);
-                      setArtifactPaneOpen(false);
-                    }}
-                    title="Fermer le panneau d'artefacts"
-                    aria-label="Fermer le panneau d'artefacts"
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </header>
+                    <ArtifactTabButton
+                      active={activeTab === "pdf"}
+                      onClick={() => setActiveTab("pdf")}
+                      icon={<FileText className="h-3.5 w-3.5 shrink-0" />}
+                      label="PDF Live"
+                    />
+                    <ArtifactTabButton
+                      active={activeTab === "sync"}
+                      onClick={() => setActiveTab("sync")}
+                      icon={<Share2 className="h-3.5 w-3.5 shrink-0" />}
+                      label="Connecteurs"
+                    />
+                  </nav>
 
-              <div className="flex-1 overflow-y-auto p-4">
-                {bundle ? (
-                  <>
-                    {activeTab === "diagrams" && (
-                      <DiagramsView
-                        bundle={bundle}
-                        requestedTab={requestedDiagramTab}
-                      />
+                  <div className="flex shrink-0 items-center gap-1">
+                    {bundle?.sql_report.valid && (
+                      <span className="mr-1 hidden items-center gap-1 rounded-full bg-[var(--ok-soft)] px-2 py-0.5 font-mono text-[10px] text-[var(--ok)] xl:inline-flex">
+                        <CheckCircle2 className="h-3 w-3" /> SQLite OK
+                      </span>
                     )}
-                    {activeTab === "architecture" && (
-                      <TechArchitectureView
-                        bundle={bundle}
-                        selectedProvider={selectedProvider}
-                        onBundleUpdated={setBundle}
-                      />
-                    )}
-                    {activeTab === "sprints" && (
-                      <SprintsEstimateView
-                        bundle={bundle}
-                        onBundleUpdated={setBundle}
-                      />
-                    )}
-                    {activeTab === "ready_to_code" && (
-                      <ReadyToCodeView bundle={bundle} />
-                    )}
-                    {activeTab === "sync" && (
-                      <SyncPanel
-                        bundle={bundle}
-                        connectorsStatus={connectorsStatus}
-                      />
-                    )}
-                  </>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="text-xs font-semibold text-[var(--ink)]">
-                      Artefacts archivés ({archivedArtifacts.length})
-                    </div>
-                    {archivedArtifacts
-                      .filter((a) => a.kind === "merise_mcd_svg")
-                      .slice(0, 1)
-                      .map((svg) => (
-                        <div
-                          key={svg.id}
-                          className="overflow-auto rounded-lg border border-[var(--border)] bg-white p-3"
-                        >
-                          <img
-                            src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.content)}`}
-                            alt="Diagramme MCD Merise archivé"
-                            className="mx-auto block max-w-full"
-                          />
-                        </div>
-                      ))}
-                    {archivedArtifacts
-                      .filter((a) => a.kind === "sql_ddl")
-                      .slice(0, 1)
-                      .map((sql) => (
-                        <pre
-                          key={sql.id}
-                          className="overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs text-[var(--ink)]"
-                        >
-                          {sql.content}
-                        </pre>
-                      ))}
+                    <button
+                      type="button"
+                      onClick={() => setArtifactMaximized((m) => !m)}
+                      title={
+                        artifactMaximized ? "Restaurer le split" : "Plein écran"
+                      }
+                      aria-label="Agrandir ou restaurer le panneau d'artefacts"
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                    >
+                      {artifactMaximized ? (
+                        <Minimize2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <Maximize2 className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setArtifactMaximized(false);
+                        setArtifactPaneOpen(false);
+                      }}
+                      title="Fermer le panneau droit"
+                      aria-label="Fermer le panneau droit"
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                )}
-              </div>
-            </main>
+                </header>
+
+                <div className="flex-1 overflow-y-auto p-4">
+                  {activeTab === "pdf" ? (
+                    <PdfPreviewPane
+                      bundle={bundle}
+                      workspaceDir={activeWorkspaceDir}
+                      customPreviewHtml={customPdfPreview?.html ?? null}
+                      customPreviewTitle={customPdfPreview?.title ?? null}
+                      onClearCustomPreview={() => setCustomPdfPreview(null)}
+                    />
+                  ) : activeTab === "sync" ? (
+                    <SyncPanel
+                      bundle={bundle}
+                      connectorsStatus={connectorsStatus}
+                      onOpenSettings={() => setIsSettingsOpen(true)}
+                    />
+                  ) : bundle ? (
+                    <>
+                      {activeTab === "diagrams" && (
+                        <DiagramsView
+                          bundle={bundle}
+                          requestedTab={requestedDiagramTab}
+                          workspaceDir={activeWorkspaceDir}
+                          onPreviewPdf={handleOpenPdfPreview}
+                        />
+                      )}
+                      {activeTab === "architecture" && (
+                        <TechArchitectureView
+                          bundle={bundle}
+                          selectedProvider={selectedProvider}
+                          onBundleUpdated={setBundle}
+                        />
+                      )}
+                      {activeTab === "sprints" && (
+                        <SprintsEstimateView
+                          bundle={bundle}
+                          workspaceDir={activeWorkspaceDir}
+                          onPreviewPdf={handleOpenPdfPreview}
+                          onBundleUpdated={setBundle}
+                        />
+                      )}
+                      {activeTab === "ready_to_code" && (
+                        <ReadyToCodeView
+                          bundle={bundle}
+                          workspaceDir={activeWorkspaceDir}
+                          onRequestSelectWorkspace={() => {
+                            if (activeProject) {
+                              setWorkspaceModal({
+                                open: true,
+                                mode: "bind_workspace",
+                                targetProject: activeProject,
+                              });
+                            }
+                          }}
+                        />
+                      )}
+                    </>
+                  ) : archivedArtifacts.length > 0 ? (
+                    <div className="space-y-3">
+                      <div className="text-xs font-semibold text-[var(--ink)]">
+                        Artefacts archivés ({archivedArtifacts.length})
+                      </div>
+                      {archivedArtifacts
+                        .filter((a) => a.kind === "merise_mcd_svg")
+                        .slice(0, 1)
+                        .map((svg) => (
+                          <div
+                            key={svg.id}
+                            className="overflow-auto rounded-lg border border-[var(--border)] bg-white p-3"
+                          >
+                            <img
+                              src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.content)}`}
+                              alt="Diagramme MCD Merise archivé"
+                              className="mx-auto block max-w-full"
+                            />
+                          </div>
+                        ))}
+                    </div>
+                  ) : (
+                    <SyncPanel
+                      bundle={null}
+                      connectorsStatus={connectorsStatus}
+                      onOpenSettings={() => setIsSettingsOpen(true)}
+                    />
+                  )}
+                </div>
+              </main>
+            </>
           )}
         </div>
       </div>
@@ -1021,6 +1243,24 @@ export function App() {
         open={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         onSaved={() => void refreshMeta()}
+        theme={theme}
+        onChangeTheme={setTheme}
+        providers={providers}
+        selectedProvider={selectedProvider}
+        onChangeSelectedProvider={setSelectedProvider}
+        interactiveDiscovery={interactiveDiscovery}
+        onChangeInteractiveDiscovery={setInteractiveDiscovery}
+      />
+
+      <WorkspaceFolderModal
+        open={workspaceModal.open}
+        mode={workspaceModal.mode}
+        initialPath={workspaceModal.targetProject?.workspace_dir ?? null}
+        projectName={workspaceModal.targetProject?.name ?? ""}
+        onClose={() =>
+          setWorkspaceModal((prev) => ({ ...prev, open: false }))
+        }
+        onConfirm={handleConfirmWorkspaceModal}
       />
 
       <OnboardingModal

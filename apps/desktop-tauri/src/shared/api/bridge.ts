@@ -5,24 +5,29 @@ import { z } from "zod";
 import {
   AnalysisBundleSchema,
   ArtifactRecordSchema,
+  BrowseDirectoryResultSchema,
   ConnectorStatusSchema,
   DiscoveryRoundSchema,
   ExportSummarySchema,
   GitHubDeviceFlowStartSchema,
   GitHubDevicePollResultSchema,
   GitHubRepoChoiceSchema,
+  MaterializeWorkspaceResultSchema,
+  NativePdfResultSchema,
   OllamaStatusSchema,
   ProjectRecordSchema,
   ProviderInfoSchema,
   ProviderTestResultSchema,
   ReadyToCodePackSchema,
   RemoteStatusSchema,
+  SessionRecordSchema,
   SettingsSnapshotSchema,
   StreamEventSchema,
   SyncOutcomeSchema,
   TrelloLocalOAuthSessionSchema,
   type AnalysisBundle,
   type ArtifactRecord,
+  type BrowseDirectoryResult,
   type ConnectorStatus,
   type DiscoveryAnswer,
   type DiscoveryRound,
@@ -30,6 +35,8 @@ import {
   type GitHubDeviceFlowStart,
   type GitHubDevicePollResult,
   type GitHubRepoChoice,
+  type MaterializeWorkspaceResult,
+  type NativePdfResult,
   type OllamaStatus,
   type ProjectRecord,
   type ProviderInfo,
@@ -37,6 +44,7 @@ import {
   type ProviderTestResult,
   type ReadyToCodePack,
   type RemoteStatus,
+  type SessionRecord,
   type SettingsSnapshot,
   type StreamEvent,
   type SyncOutcome,
@@ -533,6 +541,173 @@ export async function stopRemoteTunnel(): Promise<RemoteStatus> {
     return RemoteStatusSchema.parse(raw);
   }
   return httpJson("/remote/tunnel/stop", { method: "POST" }, RemoteStatusSchema);
+}
+
+export async function browsePcDirectories(
+  path?: string | null
+): Promise<BrowseDirectoryResult> {
+  const cleaned = path?.trim() || null;
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("browse_pc_directories", {
+      path: cleaned,
+    });
+    return BrowseDirectoryResultSchema.parse(raw);
+  }
+  const qs = cleaned ? `?path=${encodeURIComponent(cleaned)}` : "";
+  return httpJson(`/fs/browse${qs}`, { method: "GET" }, BrowseDirectoryResultSchema);
+}
+
+export async function createPcWorkspaceFolder(
+  parentDir: string,
+  folderName: string
+): Promise<string> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("create_pc_workspace_folder", {
+      parentDir,
+      folderName,
+    });
+    return z.string().parse(raw);
+  }
+  const res = await httpJson(
+    "/fs/mkdir",
+    {
+      method: "POST",
+      body: JSON.stringify({ parent_dir: parentDir, folder_name: folderName }),
+    },
+    z.object({ path: z.string() })
+  );
+  return res.path;
+}
+
+export async function createProjectContainer(
+  name: string,
+  workspaceDir?: string | null,
+  summary = "",
+  domain = "Génie Logiciel"
+): Promise<ProjectRecord> {
+  const cleanedWs = workspaceDir?.trim() || null;
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("create_project_container", {
+      name,
+      summary,
+      domain,
+      workspaceDir: cleanedWs,
+    });
+    return ProjectRecordSchema.parse(raw);
+  }
+  const res = await httpJson(
+    "/projects",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        name,
+        summary,
+        domain,
+        workspace_dir: cleanedWs,
+      }),
+    },
+    z.object({ project: ProjectRecordSchema })
+  );
+  return res.project;
+}
+
+export async function setProjectWorkspace(
+  projectId: string,
+  workspaceDir: string | null
+): Promise<ProjectRecord> {
+  const cleanedWs = workspaceDir?.trim() || null;
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("set_project_workspace", {
+      projectId,
+      workspaceDir: cleanedWs,
+    });
+    return ProjectRecordSchema.parse(raw);
+  }
+  const res = await httpJson(
+    `/projects/${encodeURIComponent(projectId)}/workspace`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ workspace_dir: cleanedWs }),
+    },
+    z.object({ project: ProjectRecordSchema })
+  );
+  return res.project;
+}
+
+export async function listProjectConversations(
+  projectId: string
+): Promise<SessionRecord[]> {
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("list_project_conversations", {
+      projectId,
+    });
+    return z.array(SessionRecordSchema).parse(raw);
+  }
+  const res = await httpJson(
+    `/projects/${encodeURIComponent(projectId)}/conversations`,
+    { method: "GET" },
+    z.object({ conversations: z.array(SessionRecordSchema) })
+  );
+  return res.conversations;
+}
+
+export async function materializeProjectWorkspace(
+  projectId: string,
+  targetDir?: string | null
+): Promise<MaterializeWorkspaceResult> {
+  const cleaned = targetDir?.trim() || null;
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("materialize_project_workspace", {
+      projectId,
+      targetDir: cleaned,
+    });
+    return MaterializeWorkspaceResultSchema.parse(raw);
+  }
+  return httpJson(
+    `/projects/${encodeURIComponent(projectId)}/materialize`,
+    {
+      method: "POST",
+      body: JSON.stringify({ target_dir: cleaned }),
+    },
+    MaterializeWorkspaceResultSchema
+  );
+}
+
+export async function generateNativePdf(
+  html: string,
+  filename: string,
+  workspaceDir?: string | null,
+  openAfter = true
+): Promise<NativePdfResult> {
+  const cleanedWs = workspaceDir?.trim() || null;
+  if (isTauriRuntime()) {
+    const raw: unknown = await invoke("generate_native_pdf", {
+      html,
+      filename,
+      workspaceDir: cleanedWs,
+      openAfter,
+    });
+    return NativePdfResultSchema.parse(raw);
+  }
+  return httpJson(
+    "/pdf/generate",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        html,
+        filename,
+        workspace_dir: cleanedWs,
+        open_after: openAfter,
+      }),
+    },
+    NativePdfResultSchema
+  );
+}
+
+export async function openPathInExplorer(path: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke("open_path_in_explorer", { path });
+  }
 }
 
 /**
