@@ -48,9 +48,13 @@ pub fn estimate_project_fcfa(model: &ProjectModel) -> CostEstimateFcfa {
             .collect();
 
         let total_days = total_ticket_hours.div_ceil(7);
+        let team_size = model.team_members.len().max(1) as u32;
+        let estimated_weeks = compute_calendar_weeks(total_days, team_size);
         return CostEstimateFcfa {
             total_hours: total_ticket_hours,
             total_days,
+            team_size,
+            estimated_weeks,
             min_fcfa: u64::from(total_ticket_hours) * HOURLY_RATE_MIN_FCFA,
             max_fcfa: u64::from(total_ticket_hours) * HOURLY_RATE_MAX_FCFA,
             breakdown,
@@ -112,13 +116,29 @@ pub fn estimate_project_fcfa(model: &ProjectModel) -> CostEstimateFcfa {
         amount_fcfa: u64::from(qa_deploy_hours) * HOURLY_RATE_MIN_FCFA,
     });
 
+    let team_size = model.team_members.len().max(1) as u32;
+    let estimated_weeks = compute_calendar_weeks(total_days, team_size);
     CostEstimateFcfa {
         total_hours,
         total_days,
+        team_size,
+        estimated_weeks,
         min_fcfa: u64::from(total_hours) * HOURLY_RATE_MIN_FCFA,
         max_fcfa: u64::from(total_hours) * HOURLY_RATE_MAX_FCFA,
         breakdown,
     }
+}
+
+/// Estime la durée calendaire en semaines ouvrées selon le nombre de développeurs
+/// (facteur d'efficacité 0.85 au-delà d'un développeur pour intégrer la coordination/revue).
+fn compute_calendar_weeks(total_days: u32, team_size: u32) -> u32 {
+    let effective_devs = if team_size <= 1 {
+        1.0
+    } else {
+        1.0 + (f64::from(team_size - 1) * 0.82)
+    };
+    let calendar_days = (f64::from(total_days) / effective_devs).ceil() as u32;
+    calendar_days.div_ceil(5).max(1)
 }
 
 /// Garantit que le `ProjectModel` contient des endpoints REST et un découpage en Sprints

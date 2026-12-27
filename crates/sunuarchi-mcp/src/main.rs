@@ -87,6 +87,12 @@ async fn handle_rpc(engine: &SunuArchiEngine, req: &Value) -> Option<Value> {
                     {
                         "name": "sunuarchi_analyze",
                         "description": "Analyse un besoin Génie Logiciel et génère MCD Merise SVG, UML Mermaid, PlantUML (.puml), StarUML (.mdj), SQL validé en SQLite, sprints Agile et estimation FCFA.",
+                        "annotations": {
+                            "readOnlyHint": false,
+                            "destructiveHint": false,
+                            "idempotentHint": false,
+                            "openWorldHint": true
+                        },
                         "inputSchema": {
                             "type": "object",
                             "properties": {
@@ -98,16 +104,34 @@ async fn handle_rpc(engine: &SunuArchiEngine, req: &Value) -> Option<Value> {
                     {
                         "name": "sunuarchi_list_projects",
                         "description": "Liste les projets SunuArchi sauvegardés dans la base locale SQLite.",
+                        "annotations": {
+                            "readOnlyHint": true,
+                            "destructiveHint": false,
+                            "idempotentHint": true,
+                            "openWorldHint": false
+                        },
                         "inputSchema": { "type": "object", "properties": {} }
                     },
                     {
                         "name": "sunuarchi_list_providers",
                         "description": "Affiche l'état du routeur Multi-LLMs (Groq, DeepSeek, Gemini, Claude, OpenAI, Ollama hors-ligne).",
+                        "annotations": {
+                            "readOnlyHint": true,
+                            "destructiveHint": false,
+                            "idempotentHint": true,
+                            "openWorldHint": false
+                        },
                         "inputSchema": { "type": "object", "properties": {} }
                     },
                     {
                         "name": "sunuarchi_connectors_status",
                         "description": "Affiche l'état de configuration des connecteurs externes (Trello, ClickUp, GitHub Issues, Slack, Gmail) sans exposer aucun secret.",
+                        "annotations": {
+                            "readOnlyHint": true,
+                            "destructiveHint": false,
+                            "idempotentHint": true,
+                            "openWorldHint": false
+                        },
                         "inputSchema": { "type": "object", "properties": {} }
                     }
                 ]
@@ -366,6 +390,49 @@ mod tests {
             .expect("projects text");
         let projects_json: Value = serde_json::from_str(projects_text).expect("valid json");
         assert_eq!(projects_json.as_array().expect("projects array").len(), 0);
+    }
+
+    #[tokio::test]
+    async fn handle_rpc_tools_call_rejects_short_analyze_and_verifies_all_tool_annotations() {
+        let engine = test_engine();
+        // Vérifie que chaque outil expose les 4 annotations booléennes MCP (M8ven / OpenAI spec)
+        let list_resp = handle_rpc(
+            &engine,
+            &json!({ "jsonrpc": "2.0", "id": 10, "method": "tools/list" }),
+        )
+        .await
+        .expect("tools list");
+        let tools = list_resp["result"]["tools"].as_array().expect("tools array");
+        assert_eq!(tools.len(), 4);
+        for tool in tools {
+            let ann = tool.get("annotations").expect("annotations present");
+            for key in [
+                "readOnlyHint",
+                "destructiveHint",
+                "idempotentHint",
+                "openWorldHint",
+            ] {
+                assert!(
+                    ann.get(key).and_then(Value::as_bool).is_some(),
+                    "Missing boolean annotation {key} on tool {}",
+                    tool["name"]
+                );
+            }
+        }
+
+        // Teste sunuarchi_analyze sur une entrée trop courte (validation déterministe sans réseau)
+        let analyze_resp = handle_rpc(
+            &engine,
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 11,
+                "method": "tools/call",
+                "params": { "name": "sunuarchi_analyze", "arguments": { "need": "court" } }
+            }),
+        )
+        .await
+        .expect("analyze response");
+        assert_eq!(analyze_resp["result"]["isError"], true);
     }
 
     #[tokio::test]

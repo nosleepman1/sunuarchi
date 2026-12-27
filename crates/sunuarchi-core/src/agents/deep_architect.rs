@@ -359,11 +359,19 @@ where
     F: FnMut(StreamEvent),
 {
     let reasoning_provider = select_reasoning_provider(llm, preferred_provider);
-    let knowledge = loader.load_knowledge(&[
+    let base_knowledge = loader.load_knowledge(&[
         "regles_merise_isi.md",
         "regles_uml.md",
         "bareme_projets_senegal.md",
     ]);
+    let domain_playbook = loader.load_domain_playbook(full_brief);
+    let knowledge = if domain_playbook.is_empty() {
+        base_knowledge
+    } else if base_knowledge.is_empty() {
+        domain_playbook
+    } else {
+        format!("{base_knowledge}\n\n{domain_playbook}")
+    };
     let combined_brief = build_combined_brief(full_brief, refined_brief);
     let mut step_logs: Vec<AgentStepLog> = Vec::new();
     let (min_ent, max_ent) = tier.target_entity_range();

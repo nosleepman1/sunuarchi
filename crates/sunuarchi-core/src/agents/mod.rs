@@ -1,4 +1,5 @@
 pub mod backlog_architect;
+pub mod context_graph;
 pub mod db_engineer;
 pub mod deep_architect;
 pub mod discovery;
@@ -9,6 +10,7 @@ pub mod stream;
 pub mod tech_architect;
 
 pub use backlog_architect::{assign_team_to_backlog, normalize_backlog};
+pub use context_graph::{build_pruned_project_context, PrunedProjectContext};
 pub use deep_architect::{classify_brief_complexity, ComplexityTier};
 pub use discovery::{
     compose_enriched_brief, run_discovery_round, DiscoveryAnswer, DiscoveryOption,

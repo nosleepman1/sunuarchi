@@ -32,6 +32,23 @@ impl PromptLoader {
         sections.join("\n\n")
     }
 
+    /// Détecte de manière déterministe le domaine métier du brief et charge uniquement le
+    /// playbook spécialisé correspondant (`knowledge/domains/<domaine>.md`) pour éviter
+    /// tout gaspillage de tokens.
+    pub fn load_domain_playbook(&self, brief: &str) -> String {
+        let Some(filename) = detect_domain_playbook_file(brief) else {
+            return String::new();
+        };
+        let path = self
+            .workspace_root
+            .join("knowledge")
+            .join("domains")
+            .join(filename);
+        self.read_non_empty(path)
+            .map(|content| format!("### Playbook Domaine ({filename})\n{content}"))
+            .unwrap_or_default()
+    }
+
     fn read_non_empty(&self, path: PathBuf) -> Option<String> {
         read_trimmed(&path)
     }
@@ -49,6 +66,114 @@ fn read_trimmed(path: &Path) -> Option<String> {
     } else {
         Some(trimmed.to_string())
     }
+}
+
+/// Détecte le fichier playbook métier correspondant au brief utilisateur (0 appel LLM).
+pub fn detect_domain_playbook_file(brief: &str) -> Option<&'static str> {
+    let low = brief.to_lowercase();
+    let rules: &[(&str, &[&str])] = &[
+        (
+            "immobilier.md",
+            &[
+                "immobilier",
+                "locatif",
+                "locative",
+                "loyer",
+                "bail",
+                "bailleur",
+                "locataire",
+                "appartement",
+                "villa",
+                "agence immobili",
+            ],
+        ),
+        (
+            "ecommerce.md",
+            &[
+                "e-commerce",
+                "ecommerce",
+                "marketplace",
+                "boutique",
+                "panier",
+                "catalogue",
+                "vendeur",
+                "produit",
+                "commande",
+            ],
+        ),
+        (
+            "edtech.md",
+            &[
+                "edtech",
+                "école",
+                "ecole",
+                "étudiant",
+                "etudiant",
+                "université",
+                "universite",
+                "formation",
+                "cours",
+                "scolarit",
+                "bulletin",
+                "stage",
+                "soutenance",
+            ],
+        ),
+        (
+            "sante.md",
+            &[
+                "clinique",
+                "hôpital",
+                "hopital",
+                "santé",
+                "sante",
+                "médecin",
+                "medecin",
+                "patient",
+                "pharmacie",
+                "ordonnance",
+                "consultation",
+            ],
+        ),
+        (
+            "fintech.md",
+            &[
+                "fintech",
+                "banque",
+                "microfinance",
+                "portefeuille",
+                "wallet",
+                "tontine",
+                "crédit",
+                "credit",
+                "virement",
+                "kyc",
+            ],
+        ),
+        (
+            "logistique.md",
+            &[
+                "logistique",
+                "livraison",
+                "livreur",
+                "colis",
+                "transport",
+                "flotte",
+                "entrepôt",
+                "entrepot",
+                "expédition",
+            ],
+        ),
+    ];
+
+    let mut best: Option<(&'static str, usize)> = None;
+    for (file, keywords) in rules {
+        let hits = keywords.iter().filter(|kw| low.contains(**kw)).count();
+        if hits > 0 && best.is_none_or(|(_, prev)| hits > prev) {
+            best = Some((file, hits));
+        }
+    }
+    best.map(|(file, _)| file)
 }
 
 pub const DEFAULT_ORCHESTRATOR_PROMPT: &str = "\

@@ -16,6 +16,8 @@ pub struct ProjectRecord {
     pub domain: String,
     pub budget_min_fcfa: u64,
     pub budget_max_fcfa: u64,
+    #[serde(default)]
+    pub workspace_dir: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -185,6 +187,8 @@ impl LocalStore {
 
     fn init(conn: Connection) -> CoreResult<Self> {
         conn.execute_batch(SCHEMA_SQL)?;
+        // Migration additive sûre pour les bases existantes sans colonne workspace_dir.
+        let _ = conn.execute("ALTER TABLE projects ADD COLUMN workspace_dir TEXT", []);
         Ok(Self { conn })
     }
 
@@ -196,7 +200,23 @@ impl LocalStore {
         budget_min_fcfa: u64,
         budget_max_fcfa: u64,
     ) -> CoreResult<ProjectRecord> {
+        self.create_project_with_workspace(name, summary, domain, budget_min_fcfa, budget_max_fcfa, None)
+    }
+
+    pub fn create_project_with_workspace(
+        &self,
+        name: &str,
+        summary: &str,
+        domain: &str,
+        budget_min_fcfa: u64,
+        budget_max_fcfa: u64,
+        workspace_dir: Option<&str>,
+    ) -> CoreResult<ProjectRecord> {
         let now = Utc::now().to_rfc3339();
+        let clean_ws = workspace_dir
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
         let record = ProjectRecord {
             id: Uuid::new_v4().to_string(),
             name: name.to_string(),
@@ -204,12 +224,13 @@ impl LocalStore {
             domain: domain.to_string(),
             budget_min_fcfa,
             budget_max_fcfa,
+            workspace_dir: clean_ws.clone(),
             created_at: now.clone(),
             updated_at: now,
         };
         self.conn.execute(
-            "INSERT INTO projects (id, name, summary, domain, budget_min_fcfa, budget_max_fcfa, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO projects (id, name, summary, domain, budget_min_fcfa, budget_max_fcfa, workspace_dir, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 record.id,
                 record.name,
@@ -217,6 +238,7 @@ impl LocalStore {
                 record.domain,
                 record.budget_min_fcfa as i64,
                 record.budget_max_fcfa as i64,
+                record.workspace_dir,
                 record.created_at,
                 record.updated_at
             ],
@@ -224,9 +246,33 @@ impl LocalStore {
         Ok(record)
     }
 
+    /// Associe (ou dissocie) un répertoire local du PC (`workspace_dir`) à un projet existant.
+    pub fn set_project_workspace(
+        &self,
+        project_id: &str,
+        workspace_dir: Option<&str>,
+    ) -> CoreResult<ProjectRecord> {
+        let clean_ws = workspace_dir
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let now = Utc::now().to_rfc3339();
+        let affected = self.conn.execute(
+            "UPDATE projects SET workspace_dir = ?1, updated_at = ?2 WHERE id = ?3",
+            params![clean_ws, now, project_id],
+        )?;
+        if affected == 0 {
+            return Err(CoreError::NotFound(format!(
+                "Projet introuvable: {project_id}"
+            )));
+        }
+        self.get_project(project_id)?
+            .ok_or_else(|| CoreError::NotFound(format!("Projet introuvable: {project_id}")))
+    }
+
     pub fn list_projects(&self) -> CoreResult<Vec<ProjectRecord>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, name, summary, domain, budget_min_fcfa, budget_max_fcfa, created_at, updated_at
+            "SELECT id, name, summary, domain, budget_min_fcfa, budget_max_fcfa, workspace_dir, created_at, updated_at
              FROM projects ORDER BY updated_at DESC",
         )?;
         let rows = stmt.query_map([], |row| {
@@ -237,8 +283,9 @@ impl LocalStore {
                 domain: row.get(3)?,
                 budget_min_fcfa: row.get::<_, i64>(4)?.max(0) as u64,
                 budget_max_fcfa: row.get::<_, i64>(5)?.max(0) as u64,
-                created_at: row.get(6)?,
-                updated_at: row.get(7)?,
+                workspace_dir: row.get(6)?,
+                created_at: row.get(7)?,
+                updated_at: row.get(8)?,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
@@ -250,7 +297,7 @@ impl LocalStore {
     /// Retourne une erreur SQLite si la requête échoue.
     pub fn get_project(&self, project_id: &str) -> CoreResult<Option<ProjectRecord>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, name, summary, domain, budget_min_fcfa, budget_max_fcfa, created_at, updated_at
+            "SELECT id, name, summary, domain, budget_min_fcfa, budget_max_fcfa, workspace_dir, created_at, updated_at
              FROM projects WHERE id = ?1",
         )?;
         stmt.query_row(params![project_id], |row| {
@@ -261,8 +308,9 @@ impl LocalStore {
                 domain: row.get(3)?,
                 budget_min_fcfa: row.get::<_, i64>(4)?.max(0) as u64,
                 budget_max_fcfa: row.get::<_, i64>(5)?.max(0) as u64,
-                created_at: row.get(6)?,
-                updated_at: row.get(7)?,
+                workspace_dir: row.get(6)?,
+                created_at: row.get(7)?,
+                updated_at: row.get(8)?,
             })
         })
         .optional()

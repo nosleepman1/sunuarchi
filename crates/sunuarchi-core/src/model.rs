@@ -348,9 +348,17 @@ pub struct ProjectModel {
 pub struct CostEstimateFcfa {
     pub total_hours: u32,
     pub total_days: u32,
+    #[serde(default = "default_one_u32")]
+    pub team_size: u32,
+    #[serde(default = "default_one_u32")]
+    pub estimated_weeks: u32,
     pub min_fcfa: u64,
     pub max_fcfa: u64,
     pub breakdown: Vec<CostLine>,
+}
+
+fn default_one_u32() -> u32 {
+    1
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

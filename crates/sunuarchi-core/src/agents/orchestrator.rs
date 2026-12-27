@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -8,6 +9,7 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::agents::backlog_architect::assign_team_to_backlog;
+use crate::agents::context_graph::build_pruned_project_context;
 use crate::agents::db_engineer::validate_or_autofix_sql;
 use crate::agents::deep_architect::{
     classify_brief_complexity, run_deep_architect_pipeline, select_reasoning_provider,
@@ -23,7 +25,12 @@ use crate::error::{CoreError, CoreResult};
 use crate::llm::{LlmBackend, LlmRequest, ProviderInfo, ProviderKind};
 use crate::model::{AgentStepLog, AnalysisBundle, GeneratedArtifacts, ProjectModel, TeamMember};
 use crate::prompt_loader::{PromptLoader, DEFAULT_ARCHITECT_PROMPT, DEFAULT_ORCHESTRATOR_PROMPT};
-use crate::storage::{validate_sql_in_sandbox, FullAnalysisPersist, LocalStore, ProjectRecord};
+use crate::storage::{
+    validate_sql_in_sandbox, FullAnalysisPersist, LocalStore, ProjectRecord, SessionRecord,
+};
+use crate::workspace_fs::{
+    materialize_project_workspace, validate_safe_workspace_path, MaterializeWorkspaceResult,
+};
 
 /// Taille maximale autorisée (en caractères) pour un besoin soumis à `run_analysis`.
 const MAX_NEED_CHARS: usize = 16_000;
@@ -149,6 +156,105 @@ impl SunuArchiEngine {
             .lock()
             .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
         guard.delete_project(project_id)
+    }
+
+    /// Crée un conteneur de Projet vide lié à un dossier local optionnel (`workspace_dir`)
+    /// dans lequel plusieurs conversations / analyses pourront partager le même contexte.
+    pub fn create_project_container(
+        &self,
+        name: &str,
+        summary: &str,
+        domain: &str,
+        workspace_dir: Option<&str>,
+    ) -> CoreResult<ProjectRecord> {
+        let clean_name = name.trim();
+        if clean_name.is_empty() {
+            return Err(CoreError::InvalidInput(
+                "Le nom du projet ne peut pas être vide.".to_string(),
+            ));
+        }
+        let validated_ws = match workspace_dir.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(raw) => {
+                let path = validate_safe_workspace_path(Path::new(raw))?;
+                std::fs::create_dir_all(&path)?;
+                Some(path.to_string_lossy().to_string())
+            }
+            None => None,
+        };
+        let guard = self
+            .store
+            .lock()
+            .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+        guard.create_project_with_workspace(
+            clean_name,
+            summary.trim(),
+            domain.trim(),
+            0,
+            0,
+            validated_ws.as_deref(),
+        )
+    }
+
+    /// Associe un répertoire local du PC (`workspace_dir`) à un projet existant.
+    pub fn set_project_workspace(
+        &self,
+        project_id: &str,
+        workspace_dir: Option<&str>,
+    ) -> CoreResult<ProjectRecord> {
+        let validated_ws = match workspace_dir.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(raw) => {
+                let path = validate_safe_workspace_path(Path::new(raw))?;
+                std::fs::create_dir_all(&path)?;
+                Some(path.to_string_lossy().to_string())
+            }
+            None => None,
+        };
+        let guard = self
+            .store
+            .lock()
+            .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+        guard.set_project_workspace(project_id, validated_ws.as_deref())
+    }
+
+    /// Liste toutes les conversations (sessions) rattachées à un projet.
+    pub fn list_project_conversations(&self, project_id: &str) -> CoreResult<Vec<SessionRecord>> {
+        let guard = self
+            .store
+            .lock()
+            .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+        guard.list_sessions(project_id)
+    }
+
+    /// Matérialise tout le dossier de travail (`CLAUDE.md`, `AGENTS.md`, `.agent/`, `prisma/`,
+    /// `openapi.yaml`, `sql/`, `docs/architecture/`) dans le répertoire lié au projet ou dans `override_dir`.
+    pub fn materialize_project_to_workspace(
+        &self,
+        project_id: &str,
+        override_dir: Option<&str>,
+    ) -> CoreResult<MaterializeWorkspaceResult> {
+        let bundle = self.load_project_bundle(project_id)?;
+        let target_str = match override_dir.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(dir) => {
+                let _ = self.set_project_workspace(project_id, Some(dir))?;
+                dir.to_string()
+            }
+            None => {
+                let guard = self
+                    .store
+                    .lock()
+                    .map_err(|_| CoreError::Config("Verrou SQLite indisponible".to_string()))?;
+                let proj = guard.get_project(project_id)?.ok_or_else(|| {
+                    CoreError::NotFound(format!("Projet introuvable: {project_id}"))
+                })?;
+                proj.workspace_dir.ok_or_else(|| {
+                    CoreError::InvalidInput(
+                        "Aucun dossier de travail associé à ce projet. Sélectionnez un dossier d'abord."
+                            .to_string(),
+                    )
+                })?
+            }
+        };
+        materialize_project_workspace(&bundle, Path::new(&target_str))
     }
 
     /// Retourne les artefacts versionnés sauvegardés en local pour un projet donné.
@@ -784,16 +890,18 @@ impl SunuArchiEngine {
         preferred_provider: Option<ProviderKind>,
     ) -> CoreResult<AnalysisBundle> {
         let current_bundle = self.load_project_bundle(project_id)?;
-        let current_model_json = serde_json::to_string(&current_bundle.model)?;
+        let pruned = build_pruned_project_context(&current_bundle.model, trimmed, 6_500);
         let ctx_log = AgentStepLog {
             agent: "Orchestrateur".to_string(),
-            tool: "context_loader".to_string(),
+            tool: "context_graph_ppr".to_string(),
             status: "ok".to_string(),
-            duration_ms: 1,
+            duration_ms: 2,
             detail: format!(
-                "Modèle existant '{}' chargé ({} entités)",
+                "Context Graph '{}' · {} entités détaillées + {} squelettes (-{} % tokens)",
                 current_bundle.model.name,
-                current_bundle.model.entities.len()
+                pruned.full_entities.len(),
+                pruned.skeleton_entities.len(),
+                pruned.saved_percent
             ),
         };
         let mut step_logs: Vec<AgentStepLog> = vec![ctx_log.clone()];
@@ -803,11 +911,12 @@ impl SunuArchiEngine {
         });
 
         let refinement_brief = format!(
-            "MODÈLE JSON EXISTANT À FAIRE ÉVOLUER :\n{current_model_json}\n\n\
+            "CONTEXTE ÉLAGUÉ DU PROJET EXISTANT (Graphe PPR — toutes les entités ci-dessous doivent être préservées) :\n{}\n\n\
              MODIFICATION DEMANDÉE PAR L'UTILISATEUR :\n{trimmed}\n\n\
-             CONSIGNE : Conserve les entités et fonctionnalités pertinentes existantes, applique \
+             CONSIGNE : Préserve l'ensemble des entités existantes (détaillées et squelettes), applique \
              précisément la modification demandée, mets à jour les associations, les endpoints API \
-             et les sprints en conséquence, et renvoie le ProjectModel JSON complet mis à jour."
+             et les sprints en conséquence, et renvoie le ProjectModel JSON complet mis à jour.",
+            pruned.context_text
         );
 
         self.emit_event(StreamEvent::StageStarted {
@@ -948,11 +1057,19 @@ impl SunuArchiEngine {
         let base_prompt = self
             .loader
             .load_prompt("02_architecte_gl.md", DEFAULT_ARCHITECT_PROMPT);
-        let knowledge = self.loader.load_knowledge(&[
+        let base_knowledge = self.loader.load_knowledge(&[
             "regles_merise_isi.md",
             "regles_uml.md",
             "bareme_projets_senegal.md",
         ]);
+        let domain_playbook = self.loader.load_domain_playbook(brief);
+        let knowledge = if domain_playbook.is_empty() {
+            base_knowledge
+        } else if base_knowledge.is_empty() {
+            domain_playbook
+        } else {
+            format!("{base_knowledge}\n\n{domain_playbook}")
+        };
         let system_prompt = if knowledge.is_empty() {
             base_prompt
         } else {

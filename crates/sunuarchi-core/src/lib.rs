@@ -18,12 +18,13 @@ pub mod model;
 pub mod prompt_loader;
 pub mod remote;
 pub mod storage;
+pub mod workspace_fs;
 
 pub use agents::{
-    assign_team_to_backlog, build_tech_architecture_for_model, compose_enriched_brief,
-    enrich_sprints_and_endpoints, estimate_project_fcfa, run_tech_architect, ActiveRunSnapshot,
-    DiscoveryAnswer, DiscoveryOption, DiscoveryQuestion, DiscoveryRound, RunMode, StreamEvent,
-    SunuArchiEngine,
+    assign_team_to_backlog, build_pruned_project_context, build_tech_architecture_for_model,
+    compose_enriched_brief, enrich_sprints_and_endpoints, estimate_project_fcfa,
+    run_tech_architect, ActiveRunSnapshot, DiscoveryAnswer, DiscoveryOption, DiscoveryQuestion,
+    DiscoveryRound, PrunedProjectContext, RunMode, StreamEvent, SunuArchiEngine,
 };
 pub use connectors::{
     connectors_status, execute_sync, ConnectorStatus, SyncOutcome, SyncRequest, SyncTarget,
@@ -52,4 +53,9 @@ pub use remote::{
 pub use storage::{
     validate_sql_in_sandbox, ArtifactRecord, LocalStore, MessageRecord, ProjectRecord,
     SessionRecord, TaskRecord,
+};
+pub use workspace_fs::{
+    browse_directories, create_workspace_folder, default_projects_root,
+    materialize_project_workspace, validate_safe_workspace_path, BrowseDirectoryResult,
+    DirectoryEntry, MaterializeWorkspaceResult,
 };
