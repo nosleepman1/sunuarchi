@@ -15,6 +15,7 @@ pub mod diagrams;
 pub mod error;
 pub mod llm;
 pub mod model;
+pub mod pdf_export;
 pub mod prompt_loader;
 pub mod remote;
 pub mod storage;
@@ -44,6 +45,10 @@ pub use model::{
     Attribute, Cardinality, CostEstimateFcfa, CostLine, Entity, GeneratedArtifacts,
     InfraHostingEstimate, Priority, ProjectModel, SequenceStep, Sprint, SprintTask,
     SqlValidationReport, TeamMember, TechArchitecture, TechLayerChoice, UseCase,
+};
+pub use pdf_export::{
+    find_headless_browser, generate_native_pdf_file, open_path_in_os, sanitize_pdf_stem,
+    NativePdfResult,
 };
 pub use prompt_loader::PromptLoader;
 pub use remote::{

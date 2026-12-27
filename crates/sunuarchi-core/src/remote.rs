@@ -14,7 +14,7 @@ use std::process::Stdio;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Redirect, Response};
@@ -36,6 +36,7 @@ use crate::agents::{ActiveRunSnapshot, DiscoveryAnswer, SunuArchiEngine};
 use crate::diagrams::generate_ready_to_code_pack;
 use crate::llm::{sanitize_audio_filename, transcribe_audio_bytes, ProviderKind, MAX_AUDIO_BYTES};
 use crate::model::TeamMember;
+use crate::workspace_fs::{browse_directories, create_workspace_folder};
 
 const REMOTE_UI_HTML: &str = include_str!("remote_ui.html");
 const REMOTE_COOKIE_NAME: &str = "sunuarchi_remote";
@@ -258,11 +259,23 @@ fn build_remote_router(state: RemoteServerState) -> Router {
         .route("/remote", get(serve_remote_pwa))
         .route("/remote/manifest.json", get(serve_manifest))
         .route("/remote/icon.svg", get(serve_icon))
+        .route("/remote/sw.js", get(serve_service_worker))
         .route("/remote/pair", post(pair_device))
         .route("/remote/events", get(remote_sse_events))
         .route("/api/remote/status", get(remote_api_status))
+        .route("/api/remote/fs/browse", get(remote_fs_browse))
+        .route("/api/remote/fs/mkdir", post(remote_fs_mkdir))
+        .route("/api/remote/projects", post(remote_create_project))
         .route("/api/remote/sessions", get(remote_list_sessions))
         .route("/api/remote/sessions/{id}", get(remote_get_session))
+        .route(
+            "/api/remote/sessions/{id}/workspace",
+            post(remote_set_workspace),
+        )
+        .route(
+            "/api/remote/sessions/{id}/materialize",
+            post(remote_materialize_workspace),
+        )
         .route(
             "/api/remote/sessions/{id}/ready-to-code",
             get(remote_get_ready_to_code),
@@ -304,6 +317,29 @@ async fn serve_icon() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "image/svg+xml; charset=utf-8")],
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#141416"/><path d="M16 5L26 25H21L16 14.5L11 25H6L16 5Z" fill="#F4F4F6"/><circle cx="16" cy="23.5" r="2.6" fill="#7C86FF"/></svg>"##,
+    )
+}
+
+async fn serve_service_worker() -> impl IntoResponse {
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                "application/javascript; charset=utf-8",
+            ),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        r##"self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      if (clients.length > 0 && "focus" in clients[0]) return clients[0].focus();
+      if (self.clients.openWindow) return self.clients.openWindow("/remote");
+    })
+  );
+});"##,
     )
 }
 
@@ -443,6 +479,143 @@ async fn remote_api_status(
         providers_configured,
     })
     .into_response()
+}
+
+#[derive(Deserialize)]
+struct RemoteBrowseQuery {
+    path: Option<String>,
+}
+
+async fn remote_fs_browse(
+    State(state): State<RemoteServerState>,
+    headers: HeaderMap,
+    Query(query): Query<RemoteBrowseQuery>,
+) -> Response {
+    if !is_authenticated(&state, &headers) {
+        return unauthorized_response();
+    }
+    match browse_directories(query.path.as_deref()) {
+        Ok(res) => Json(res).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct RemoteMkdirPayload {
+    parent_dir: String,
+    folder_name: String,
+}
+
+async fn remote_fs_mkdir(
+    State(state): State<RemoteServerState>,
+    headers: HeaderMap,
+    Json(payload): Json<RemoteMkdirPayload>,
+) -> Response {
+    if !is_authenticated(&state, &headers) {
+        return unauthorized_response();
+    }
+    match create_workspace_folder(&payload.parent_dir, &payload.folder_name) {
+        Ok(path) => Json(serde_json::json!({ "path": path })).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct RemoteCreateProjectPayload {
+    name: String,
+    #[serde(default)]
+    summary: String,
+    #[serde(default)]
+    domain: String,
+    #[serde(default)]
+    workspace_dir: Option<String>,
+}
+
+async fn remote_create_project(
+    State(state): State<RemoteServerState>,
+    headers: HeaderMap,
+    Json(payload): Json<RemoteCreateProjectPayload>,
+) -> Response {
+    if !is_authenticated(&state, &headers) {
+        return unauthorized_response();
+    }
+    match state.engine.create_project_container(
+        &payload.name,
+        &payload.summary,
+        &payload.domain,
+        payload.workspace_dir.as_deref(),
+    ) {
+        Ok(project) => (StatusCode::CREATED, Json(project)).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct RemoteWorkspacePayload {
+    #[serde(default)]
+    workspace_dir: Option<String>,
+}
+
+async fn remote_set_workspace(
+    State(state): State<RemoteServerState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(payload): Json<RemoteWorkspacePayload>,
+) -> Response {
+    if !is_authenticated(&state, &headers) {
+        return unauthorized_response();
+    }
+    match state
+        .engine
+        .set_project_workspace(&id, payload.workspace_dir.as_deref())
+    {
+        Ok(project) => Json(project).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct RemoteMaterializePayload {
+    #[serde(default)]
+    target_dir: Option<String>,
+}
+
+async fn remote_materialize_workspace(
+    State(state): State<RemoteServerState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(payload): Json<RemoteMaterializePayload>,
+) -> Response {
+    if !is_authenticated(&state, &headers) {
+        return unauthorized_response();
+    }
+    match state
+        .engine
+        .materialize_project_to_workspace(&id, payload.target_dir.as_deref())
+    {
+        Ok(res) => Json(res).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
 }
 
 async fn remote_list_sessions(
@@ -925,6 +1098,29 @@ mod tests {
             .await
             .expect("short discover");
         assert_eq!(short_discover.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // Vérifie le Service Worker PWA et la protection auth sur /api/remote/fs/browse
+        let sw_resp = client
+            .get(format!("http://127.0.0.1:{}/remote/sw.js", started.port))
+            .send()
+            .await
+            .expect("sw.js");
+        assert_eq!(sw_resp.status(), reqwest::StatusCode::OK);
+
+        let unauth_fs = client
+            .get(format!("http://127.0.0.1:{}/api/remote/fs/browse", started.port))
+            .send()
+            .await
+            .expect("unauth fs");
+        assert_eq!(unauth_fs.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        let auth_fs = client
+            .get(format!("http://127.0.0.1:{}/api/remote/fs/browse", started.port))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .expect("auth fs");
+        assert_eq!(auth_fs.status(), reqwest::StatusCode::OK);
 
         let rotated = ctrl.revoke_and_rotate().await.expect("rotate");
         assert_ne!(rotated.pair_url, started.pair_url);

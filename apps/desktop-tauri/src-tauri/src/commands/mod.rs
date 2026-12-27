@@ -15,6 +15,7 @@ pub mod remote;
 pub mod settings;
 pub mod sync;
 pub mod voice;
+pub mod workspace;
 
 pub use analysis::{
     analyze_need, assign_team_to_project, discover_requirements, generate_tech_architecture,
@@ -41,3 +42,8 @@ pub use sync::{
     get_connectors_status, sync_connectors, ExportSummary,
 };
 pub use voice::transcribe_voice;
+pub use workspace::{
+    browse_pc_directories, create_pc_workspace_folder, create_project_container,
+    generate_native_pdf, list_project_conversations, materialize_project_workspace,
+    open_path_in_explorer, set_project_workspace,
+};

@@ -74,6 +74,14 @@ pub fn run() {
             commands::sync::build_ready_to_code_pack,
             commands::sync::export_ready_to_code_pack,
             commands::voice::transcribe_voice,
+            commands::workspace::browse_pc_directories,
+            commands::workspace::create_pc_workspace_folder,
+            commands::workspace::create_project_container,
+            commands::workspace::set_project_workspace,
+            commands::workspace::list_project_conversations,
+            commands::workspace::materialize_project_workspace,
+            commands::workspace::generate_native_pdf,
+            commands::workspace::open_path_in_explorer,
         ])
         .run(tauri::generate_context!())
         .expect("Erreur lors de l'exécution de SunuArchi Desktop");

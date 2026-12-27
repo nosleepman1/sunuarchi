@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, patch, post};
@@ -22,11 +22,13 @@ use tokio_stream::StreamExt;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use sunuarchi_core::{
-    check_ollama_status, connectors_status, execute_sync, generate_ready_to_code_pack,
-    test_provider_connection, transcribe_audio_bytes, write_ready_to_code_pack, AnalysisBundle,
-    CoreError, DiscoveryAnswer, DiscoveryRound, LocalStore, MultiLlmRouter, OllamaStatus,
-    PromptLoader, ProviderKind, ProviderTestResult, ReadyToCodePack, RemoteController,
-    RemoteStatus, SunuArchiEngine, SyncRequest, TeamMember, MAX_AUDIO_BYTES,
+    browse_directories, check_ollama_status, connectors_status, create_workspace_folder,
+    execute_sync, generate_native_pdf_file, generate_ready_to_code_pack, test_provider_connection,
+    transcribe_audio_bytes, write_ready_to_code_pack, AnalysisBundle, BrowseDirectoryResult,
+    CoreError, DiscoveryAnswer, DiscoveryRound, LocalStore, MaterializeWorkspaceResult,
+    MultiLlmRouter, NativePdfResult, OllamaStatus, PromptLoader, ProviderKind, ProviderTestResult,
+    ReadyToCodePack, RemoteController, RemoteStatus, SunuArchiEngine, SyncRequest, TeamMember,
+    MAX_AUDIO_BYTES,
 };
 
 /// Limite de corps HTTP pour `/transcribe` afin d'accepter 15 Mio encodés en Base64 (~20 Mio + JSON).
@@ -91,6 +93,50 @@ struct RefinePayload {
 #[derive(Debug, Deserialize)]
 struct RenamePayload {
     name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct BrowseQuery {
+    path: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MkdirPayload {
+    parent_dir: String,
+    folder_name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateProjectPayload {
+    name: String,
+    #[serde(default)]
+    summary: String,
+    #[serde(default)]
+    domain: String,
+    #[serde(default)]
+    workspace_dir: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SetWorkspacePayload {
+    #[serde(default)]
+    workspace_dir: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MaterializePayload {
+    #[serde(default)]
+    target_dir: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct NativePdfPayload {
+    html: String,
+    filename: String,
+    #[serde(default)]
+    workspace_dir: Option<String>,
+    #[serde(default = "default_true_flag")]
+    open_after: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -188,10 +234,22 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/providers/test", post(test_provider))
         .route("/ollama/status", get(ollama_status))
         .route("/connectors/status", get(get_connectors_status))
-        .route("/projects", get(list_projects))
+        .route("/fs/browse", get(fs_browse))
+        .route("/fs/mkdir", post(fs_mkdir))
+        .route("/pdf/generate", post(pdf_generate))
+        .route("/projects", get(list_projects).post(create_project_route))
         .route(
             "/projects/{id}",
             patch(rename_project).delete(delete_project),
+        )
+        .route("/projects/{id}/workspace", patch(set_project_workspace_route))
+        .route(
+            "/projects/{id}/conversations",
+            get(list_project_conversations_route),
+        )
+        .route(
+            "/projects/{id}/materialize",
+            post(materialize_project_route),
         )
         .route("/projects/{id}/bundle", get(get_project_bundle))
         .route("/projects/{id}/refine", post(refine_project))
@@ -288,6 +346,101 @@ async fn list_projects(
 ) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
     let projects = state.engine.list_projects().map_err(map_core_error)?;
     Ok(Json(json!({ "projects": projects })))
+}
+
+async fn fs_browse(
+    Query(query): Query<BrowseQuery>,
+) -> Result<Json<BrowseDirectoryResult>, (StatusCode, Json<ApiError>)> {
+    let res = browse_directories(query.path.as_deref()).map_err(map_core_error)?;
+    Ok(Json(res))
+}
+
+async fn fs_mkdir(
+    Json(payload): Json<MkdirPayload>,
+) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
+    let created = create_workspace_folder(&payload.parent_dir, &payload.folder_name)
+        .map_err(map_core_error)?;
+    Ok(Json(json!({ "path": created })))
+}
+
+async fn create_project_route(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<CreateProjectPayload>,
+) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
+    let project = state
+        .engine
+        .create_project_container(
+            &payload.name,
+            &payload.summary,
+            &payload.domain,
+            payload.workspace_dir.as_deref(),
+        )
+        .map_err(map_core_error)?;
+    Ok(Json(json!({ "project": project })))
+}
+
+async fn set_project_workspace_route(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(payload): Json<SetWorkspacePayload>,
+) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
+    let project = state
+        .engine
+        .set_project_workspace(&id, payload.workspace_dir.as_deref())
+        .map_err(map_core_error)?;
+    Ok(Json(json!({ "project": project })))
+}
+
+async fn list_project_conversations_route(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
+    let conversations = state
+        .engine
+        .list_project_conversations(&id)
+        .map_err(map_core_error)?;
+    Ok(Json(json!({ "conversations": conversations })))
+}
+
+async fn materialize_project_route(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(payload): Json<MaterializePayload>,
+) -> Result<Json<MaterializeWorkspaceResult>, (StatusCode, Json<ApiError>)> {
+    let res = state
+        .engine
+        .materialize_project_to_workspace(&id, payload.target_dir.as_deref())
+        .map_err(map_core_error)?;
+    Ok(Json(res))
+}
+
+async fn pdf_generate(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<NativePdfPayload>,
+) -> Result<Json<NativePdfResult>, (StatusCode, Json<ApiError>)> {
+    let out_dir = match payload
+        .workspace_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(ws) => PathBuf::from(ws).join("docs"),
+        None => state.export_dir.join("pdf"),
+    };
+    let res = tokio::task::spawn_blocking(move || {
+        generate_native_pdf_file(&payload.html, &payload.filename, &out_dir, payload.open_after)
+    })
+    .await
+    .map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiError {
+                error: "Erreur interne lors de la génération PDF.".to_string(),
+            }),
+        )
+    })?
+    .map_err(map_core_error)?;
+    Ok(Json(res))
 }
 
 async fn rename_project(

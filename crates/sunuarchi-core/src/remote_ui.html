@@ -194,23 +194,95 @@
       gap: 8px;
     }
 
-    /* Timeline steps */
-    .step-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    /* Subtle Gemini/Claude tone-on-tone thinking trace */
+    .think-box {
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg) 72%, var(--bg-subtle) 28%);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+    .think-toggle {
+      width: 100%;
+      min-height: 36px;
+      border: 0;
+      background: transparent;
+      color: var(--ink-faint);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 0;
+      text-align: left;
+    }
+    .think-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+    .think-shimmer {
+      color: var(--ink-muted);
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+    .step-list { list-style: none; margin: 10px 0 0; padding: 8px 0 0 12px; border-left: 1px solid var(--border-strong); display: flex; flex-direction: column; gap: 7px; }
     .step-item {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 10px;
-      padding: 11px 12px;
-      border-radius: 12px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: transparent;
+      font-size: 12px;
+    }
+    .step-item.active { background: var(--accent-soft); }
+    .step-title { font-weight: 600; font-size: 12px; color: var(--ink-muted); }
+    .step-detail { font-size: 11.5px; color: var(--ink-faint); margin-top: 2px; line-height: 1.4; }
+    .step-ms { font-size: 10.5px; color: var(--ink-faint); flex-shrink: 0; }
+
+    /* Multi-step Q&R progress bar & Modal sheet */
+    .progress-track { width: 100%; height: 3px; border-radius: 999px; background: var(--border); overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--accent); transition: width 220ms ease-out; }
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.56);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px 10px max(12px, env(safe-area-inset-bottom, 0px));
+    }
+    .sheet-panel {
+      width: 100%;
+      max-width: 520px;
+      max-height: 86dvh;
+      overflow-y: auto;
+      border-radius: 20px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.55);
+    }
+    .dir-row {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--bg-subtle);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       font-size: 13px;
+      cursor: pointer;
+      text-align: left;
     }
-    .step-item.active { border-color: var(--accent-border); background: var(--accent-soft); }
-    .step-title { font-weight: 600; font-size: 13px; color: var(--ink); }
-    .step-detail { font-size: 12px; color: var(--ink-muted); margin-top: 3px; line-height: 1.4; }
-    .step-ms { font-size: 11px; color: var(--ink-faint); flex-shrink: 0; }
+    .dir-row:active { transform: scale(0.985); }
+    .icon-btn.active { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent); }
 
     /* Buttons (all >= 44px touch targets) */
     .pill-btn {
@@ -594,6 +666,11 @@
     </div>
     <div class="header-right">
       <span class="badge"><span id="connDot" class="dot"></span><span id="connLabel">Connexion…</span></span>
+      <button id="notifBtn" class="icon-btn" type="button" aria-label="Activer les notifications" title="Notifications">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+      </button>
       <button id="themeBtn" class="icon-btn" type="button" aria-label="Changer de thème">
         <svg id="themeIconSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="hidden" aria-hidden="true">
           <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
@@ -627,33 +704,43 @@
   <main id="appView" class="hidden">
     <div id="errorBanner" class="alert hidden"></div>
 
-    <!-- TAB 1: LIVE STREAM & INTERACTIVE Q&A DISCOVERY -->
+    <!-- TAB 1: LIVE STREAM & MULTI-STEP Q&A DISCOVERY -->
     <section id="tabLive" style="display:flex;flex-direction:column;gap:12px;">
-      <!-- Interactive Discovery Card (Claude Code Style Q&A) -->
+      <!-- Multi-Step Discovery Sheet (1 question at a time, zero scroll) -->
       <div id="discoveryCard" class="disc-card hidden">
         <div class="section-label mono" style="margin:0;">
-          <span id="discHeader">Cadrage interactif · Tour 1</span>
+          <span id="discHeader">Question 1 / 1</span>
           <span id="discComplexity" class="tag epic"></span>
         </div>
-        <p id="discSummary" style="margin:0;font-size:13px;color:var(--ink-muted);line-height:1.45;"></p>
-        <div id="discQuestions" style="display:flex;flex-direction:column;gap:12px;"></div>
-        <div style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
-          <button id="discConfirmBtn" class="pill-btn primary" style="width:100%;" type="button">
-            Valider &amp; lancer les 5 agents
-          </button>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <button id="discMoreBtn" class="pill-btn accent" type="button">Approfondir</button>
-            <button id="discSkipBtn" class="pill-btn" type="button">Lancer direct</button>
+        <div class="progress-track"><div id="discProgress" class="progress-fill" style="width:25%"></div></div>
+        <p id="discSummary" style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.4;"></p>
+        <div id="discQuestions" style="display:flex;flex-direction:column;gap:10px;"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--border);">
+          <button id="discPrevBtn" class="pill-btn" type="button">Précédent</button>
+          <div style="display:flex;gap:6px;flex:1;justify-content:flex-end;">
+            <button id="discSkipBtn" class="pill-btn" type="button">Direct</button>
+            <button id="discNextBtn" class="pill-btn primary" type="button">Suivant</button>
+            <button id="discMoreBtn" class="pill-btn accent hidden" type="button">Approfondir</button>
+            <button id="discConfirmBtn" class="pill-btn primary hidden" type="button">Valider &amp; lancer</button>
           </div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="section-label mono">Exécution temps réel sur votre PC</div>
-        <div id="livePrompt" style="font-size:13.5px;line-height:1.45;color:var(--ink-muted);">
-          Prêt. Décrivez un besoin depuis votre téléphone ou votre PC pour piloter les 5 agents Rust en direct.
+      <!-- Subtle Gemini/Claude Tone-on-Tone Collapsible Thinking Trace -->
+      <div class="think-box">
+        <button id="thinkToggleBtn" class="think-toggle" type="button" aria-expanded="false">
+          <span class="think-label">
+            <span id="thinkDot" class="dot"></span>
+            <span id="thinkSummaryText">Prêt · En attente d'un prompt</span>
+          </span>
+          <span id="thinkChevron" class="mono" style="font-size:11px;">Détails ▾</span>
+        </button>
+        <div id="thinkDetails" class="hidden" style="margin-top:8px;">
+          <div id="livePrompt" style="font-size:12px;line-height:1.45;color:var(--ink-faint);margin-bottom:6px;">
+            Décrivez un besoin depuis votre téléphone ou votre PC pour piloter les agents en direct.
+          </div>
+          <ul id="liveSteps" class="step-list"></ul>
         </div>
-        <ul id="liveSteps" class="step-list" style="margin-top:12px;"></ul>
       </div>
 
       <div id="liveSummaryCard" class="card hidden">
@@ -662,16 +749,20 @@
         <p id="liveSummaryText" style="margin:6px 0 12px;font-size:13px;color:var(--ink-muted);line-height:1.45;"></p>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
           <button id="openArtBtn" class="pill-btn primary" type="button">Explorer les artefacts</button>
+          <button id="materializeQuickBtn" class="pill-btn accent" type="button">Init dossier PC</button>
           <span id="liveSummaryMeta" class="badge mono"></span>
         </div>
       </div>
     </section>
 
-    <!-- TAB 2: SESSIONS ON PC -->
+    <!-- TAB 2: PROJECTS & PC WORKSPACES -->
     <section id="tabSessions" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <span class="section-label mono" style="margin:0;">Sessions SQLite sur votre PC</span>
-        <button id="refreshSessionsBtn" class="pill-btn" type="button">Actualiser</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span class="section-label mono" style="margin:0;">Projets &amp; dossiers PC</span>
+        <div style="display:flex;gap:6px;">
+          <button id="openFolderModalBtn" class="pill-btn primary" type="button">+ Projet PC</button>
+          <button id="refreshSessionsBtn" class="pill-btn" type="button">Actualiser</button>
+        </div>
       </div>
       <div id="sessionsList" style="display:flex;flex-direction:column;gap:8px;"></div>
     </section>
@@ -713,6 +804,13 @@
             </svg>
             <span id="micLabel">Micro</span>
           </button>
+          <button id="audioFileBtn" class="pill-btn" type="button" aria-label="Envoyer un audio">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+            <span>Audio</span>
+          </button>
+          <input id="audioFileInput" type="file" accept="audio/*" capture="microphone" class="hidden" />
           <span id="voiceInfo" style="font-size:12px;color:var(--ink-muted);"></span>
         </div>
         <button id="sendBtn" class="pill-btn primary" type="button">
@@ -722,6 +820,35 @@
           </svg>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- PC Workspace Picker & Project Creation Modal Sheet -->
+  <div id="folderModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-label="Créer un projet lié à un dossier PC">
+    <div class="sheet-panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <strong id="folderModalTitle" style="font-size:15px;">Nouveau projet sur le PC</strong>
+        <button id="closeFolderModalBtn" class="mini-btn" type="button">Fermer</button>
+      </div>
+      <div id="newProjectNameWrap" style="display:flex;flex-direction:column;gap:6px;">
+        <label class="mono" style="font-size:10.5px;color:var(--ink-faint);text-transform:uppercase;">Nom du projet</label>
+        <input id="newProjectNameInput" class="text-input" type="text" placeholder="Ex : App Gestion Locative" />
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span class="mono" style="font-size:10.5px;color:var(--ink-faint);text-transform:uppercase;">Dossier PC cible</span>
+          <button id="dirParentBtn" class="mini-btn" type="button">↑ Parent</button>
+        </div>
+        <div id="dirCurrentPath" class="mono" style="font-size:11.5px;color:var(--ink-muted);word-break:break-all;padding:8px 10px;border-radius:10px;background:var(--bg-subtle);border:1px solid var(--border);">Chargement…</div>
+        <div id="dirQuickRoots" class="tab-row"></div>
+        <div style="display:flex;gap:6px;">
+          <input id="newFolderNameInput" class="text-input" type="text" placeholder="Créer un sous-dossier…" />
+          <button id="mkdirBtn" class="pill-btn accent" type="button">+ Dossier</button>
+        </div>
+        <div id="dirEntries" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;"></div>
+      </div>
+      <div id="folderModalMsg" class="alert hidden"></div>
+      <button id="confirmFolderModalBtn" class="pill-btn primary" style="width:100%;" type="button">Créer le projet dans ce dossier</button>
     </div>
   </div>
 
@@ -760,8 +887,16 @@
         discoveryBaseNeed: "",
         discoveryRoundNum: 0,
         discoveryRound: null,
+        discoveryStepIdx: 0,
         discoveryHistory: [],
         discoveryDraft: {},
+        thinkExpanded: false,
+        notifEnabled: false,
+        swReg: null,
+        folderMode: "create",
+        folderTargetProjectId: null,
+        browsePath: "",
+        browseParent: null,
         currentStage: null,
         steps: [],
         mcdZoom: 100,
@@ -800,7 +935,216 @@
 
       if (navigator.mediaDevices && window.isSecureContext) {
         $("micBtn").classList.remove("hidden");
+        $("audioFileBtn").classList.add("hidden");
       }
+
+      /* ---------- NOTIFICATIONS & SERVICE WORKER ---------- */
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/remote/sw.js").then((reg) => {
+          state.swReg = reg;
+        }).catch(() => {});
+      }
+
+      function playChime() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(660, ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.26);
+        } catch {}
+      }
+
+      function notifyUser(title, body) {
+        if (navigator.vibrate) {
+          try { navigator.vibrate([70, 40, 70]); } catch {}
+        }
+        playChime();
+        if (!state.notifEnabled || typeof Notification === "undefined" || Notification.permission !== "granted") {
+          return;
+        }
+        try {
+          if (state.swReg && state.swReg.showNotification) {
+            state.swReg.showNotification(title, { body, icon: "/remote/icon.svg", tag: "sunuarchi-remote" });
+          } else {
+            new Notification(title, { body, icon: "/remote/icon.svg" });
+          }
+        } catch {}
+      }
+
+      function syncNotifButton() {
+        const granted = typeof Notification !== "undefined" && Notification.permission === "granted";
+        state.notifEnabled = granted && localStorage.getItem("sunuarchi_notif") !== "0";
+        $("notifBtn").classList.toggle("active", state.notifEnabled);
+      }
+      syncNotifButton();
+
+      $("notifBtn").onclick = async () => {
+        if (typeof Notification === "undefined") {
+          showError("Les notifications ne sont pas supportées par ce navigateur.");
+          return;
+        }
+        if (Notification.permission === "granted") {
+          const next = !state.notifEnabled;
+          localStorage.setItem("sunuarchi_notif", next ? "1" : "0");
+          syncNotifButton();
+          if (next) notifyUser("SunuArchi Remote", "Notifications activées sur ce téléphone.");
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        localStorage.setItem("sunuarchi_notif", perm === "granted" ? "1" : "0");
+        syncNotifButton();
+        if (perm === "granted") {
+          notifyUser("SunuArchi Remote", "Vous serez prévenu dès la fin des agents.");
+        }
+      };
+
+      /* ---------- THINKING TRACE TOGGLE ---------- */
+      $("thinkToggleBtn").onclick = () => {
+        state.thinkExpanded = !state.thinkExpanded;
+        $("thinkDetails").classList.toggle("hidden", !state.thinkExpanded);
+        $("thinkToggleBtn").setAttribute("aria-expanded", String(state.thinkExpanded));
+        $("thinkChevron").textContent = state.thinkExpanded ? "Masquer ▴" : "Détails ▾";
+      };
+
+      /* ---------- PC WORKSPACE PICKER MODAL ---------- */
+      async function loadPcDir(path) {
+        $("folderModalMsg").classList.add("hidden");
+        try {
+          const qs = path ? "?path=" + encodeURIComponent(path) : "";
+          const res = await fetch("/api/remote/fs/browse" + qs);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Lecture dossier PC impossible");
+          state.browsePath = data.current_path;
+          state.browseParent = data.parent_path || null;
+          $("dirCurrentPath").textContent = data.current_path;
+          $("dirParentBtn").disabled = !state.browseParent;
+
+          const roots = $("dirQuickRoots");
+          roots.innerHTML = "";
+          for (const rt of (data.quick_roots || [])) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "mini-btn";
+            b.textContent = rt.name;
+            b.onclick = () => loadPcDir(rt.path);
+            roots.appendChild(b);
+          }
+
+          const list = $("dirEntries");
+          list.innerHTML = "";
+          if (!data.entries || !data.entries.length) {
+            const p = document.createElement("div");
+            p.style.cssText = "font-size:12px;color:var(--ink-faint);padding:8px;";
+            p.textContent = "Aucun sous-dossier ici.";
+            list.appendChild(p);
+          } else {
+            for (const entry of data.entries) {
+              const row = document.createElement("button");
+              row.type = "button";
+              row.className = "dir-row";
+              const name = document.createElement("span");
+              name.textContent = entry.name;
+              const arrow = document.createElement("span");
+              arrow.className = "mono";
+              arrow.style.color = "var(--ink-faint)";
+              arrow.textContent = "→";
+              row.append(name, arrow);
+              row.onclick = () => loadPcDir(entry.path);
+              list.appendChild(row);
+            }
+          }
+        } catch (err) {
+          $("folderModalMsg").textContent = err.message || "Accès dossier refusé.";
+          $("folderModalMsg").classList.remove("hidden");
+        }
+      }
+
+      function openFolderModal(mode, projectId) {
+        state.folderMode = mode;
+        state.folderTargetProjectId = projectId || null;
+        $("newProjectNameWrap").classList.toggle("hidden", mode !== "create");
+        $("folderModalTitle").textContent = mode === "create"
+          ? "Nouveau projet sur le PC"
+          : "Choisir le dossier de travail PC";
+        $("confirmFolderModalBtn").textContent = mode === "create"
+          ? "Créer le projet dans ce dossier"
+          : "Associer & initialiser ce dossier";
+        $("folderModal").classList.remove("hidden");
+        loadPcDir(state.browsePath || "");
+      }
+
+      $("openFolderModalBtn").onclick = () => openFolderModal("create", null);
+      $("closeFolderModalBtn").onclick = () => $("folderModal").classList.add("hidden");
+      $("dirParentBtn").onclick = () => { if (state.browseParent) loadPcDir(state.browseParent); };
+      $("mkdirBtn").onclick = async () => {
+        const folderName = $("newFolderNameInput").value.trim();
+        if (!folderName || !state.browsePath) return;
+        try {
+          const res = await fetch("/api/remote/fs/mkdir", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ parent_dir: state.browsePath, folder_name: folderName }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Création dossier impossible");
+          $("newFolderNameInput").value = "";
+          loadPcDir(data.path);
+        } catch (err) {
+          $("folderModalMsg").textContent = err.message;
+          $("folderModalMsg").classList.remove("hidden");
+        }
+      };
+
+      $("confirmFolderModalBtn").onclick = async () => {
+        $("folderModalMsg").classList.add("hidden");
+        if (!state.browsePath) return;
+        try {
+          if (state.folderMode === "create") {
+            const name = $("newProjectNameInput").value.trim();
+            if (name.length < 2) throw new Error("Donnez un nom au projet (min. 2 caractères).");
+            const res = await fetch("/api/remote/projects", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name, workspace_dir: state.browsePath }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Création projet impossible");
+            $("newProjectNameInput").value = "";
+            $("folderModal").classList.add("hidden");
+            notifyUser("Projet créé sur le PC", data.name + " · " + state.browsePath);
+            loadSessions();
+          } else if (state.folderTargetProjectId) {
+            const res = await fetch("/api/remote/sessions/" + encodeURIComponent(state.folderTargetProjectId) + "/materialize", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ target_dir: state.browsePath }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Initialisation dossier impossible");
+            $("folderModal").classList.add("hidden");
+            notifyUser("Workspace initialisé", data.files_written.length + " fichiers créés (.agent, CLAUDE.md, docs)");
+            loadSessions();
+          }
+        } catch (err) {
+          $("folderModalMsg").textContent = err.message;
+          $("folderModalMsg").classList.remove("hidden");
+        }
+      };
+
+      $("materializeQuickBtn").onclick = () => {
+        if (!state.bundle) return;
+        openFolderModal("materialize", state.bundle.project_id);
+      };
 
       function setConn(status, label) {
         const dot = $("connDot");
@@ -909,6 +1253,22 @@
           li.append(t, tag);
           list.appendChild(li);
         }
+        const dot = $("thinkDot");
+        const txt = $("thinkSummaryText");
+        if (state.busy) {
+          dot.className = "dot busy";
+          txt.className = "think-shimmer";
+          txt.textContent = state.currentStage || "Réflexion & conception en cours…";
+        } else if (state.steps.length > 0) {
+          dot.className = "dot live";
+          txt.className = "";
+          const totalS = (state.steps.reduce((a, b) => a + (b.duration_ms || 0), 0) / 1000).toFixed(1);
+          txt.textContent = "Architecture vérifiée · " + state.steps.length + " étapes · " + totalS + " s";
+        } else {
+          dot.className = "dot";
+          txt.className = "";
+          txt.textContent = "Prêt · En attente d'un prompt";
+        }
         syncComposerControls();
       }
 
@@ -959,87 +1319,106 @@
       function renderDiscovery() {
         const card = $("discoveryCard");
         const r = state.discoveryRound;
-        if (!r) {
+        if (!r || !r.questions || !r.questions.length) {
           card.classList.add("hidden");
           return;
         }
         card.classList.remove("hidden");
-        $("discHeader").textContent = "Cadrage interactif · Tour " + state.discoveryRoundNum;
+        const total = r.questions.length;
+        const idx = Math.max(0, Math.min(state.discoveryStepIdx, total - 1));
+        state.discoveryStepIdx = idx;
+        const q = r.questions[idx];
+        const isLast = idx === total - 1;
+
+        $("discHeader").textContent = "Tour " + state.discoveryRoundNum + " · Question " + (idx + 1) + " / " + total;
         $("discComplexity").textContent = r.detected_complexity || "Cadrage";
-        $("discSummary").textContent = r.summary || "Précisez ces choix avant que les 5 agents construisent l'architecture.";
+        $("discProgress").style.width = Math.round(((idx + 1) / total) * 100) + "%";
+        $("discSummary").textContent = idx === 0 ? (r.summary || "") : "";
+
         const host = $("discQuestions");
         host.innerHTML = "";
-        for (const q of (r.questions || [])) {
-          const wrap = document.createElement("div");
-          wrap.className = "disc-q";
-          if (q.category) {
-            const cat = document.createElement("div");
-            cat.className = "disc-cat mono";
-            cat.textContent = q.category;
-            wrap.appendChild(cat);
-          }
-          const title = document.createElement("div");
-          title.className = "disc-title";
-          title.textContent = q.question;
-          wrap.appendChild(title);
+        const wrap = document.createElement("div");
+        wrap.className = "disc-q";
+        if (q.category) {
+          const cat = document.createElement("div");
+          cat.className = "disc-cat mono";
+          cat.textContent = q.category + (q.multi_select ? " · Choix multiple" : "");
+          wrap.appendChild(cat);
+        }
+        const title = document.createElement("div");
+        title.className = "disc-title";
+        title.textContent = q.question;
+        wrap.appendChild(title);
 
-          const entry = state.discoveryDraft[q.id] || {
-            question_id: q.id,
-            question: q.question,
-            selected_options: [],
-            custom_answer: "",
-          };
-          for (const opt of (q.options || [])) {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            const isSel = entry.selected_options.includes(opt.label);
-            btn.className = "choice-btn" + (isSel ? " selected" : "");
-            const head = document.createElement("div");
-            head.className = "choice-head";
-            const lbl = document.createElement("span");
-            lbl.textContent = opt.label;
-            head.appendChild(lbl);
-            if (opt.recommended) {
-              const badge = document.createElement("span");
-              badge.className = "rec-pill mono";
-              badge.textContent = "Recommandé";
-              head.appendChild(badge);
-            }
-            btn.appendChild(head);
-            if (opt.impact) {
-              const imp = document.createElement("div");
-              imp.className = "choice-impact";
-              imp.textContent = opt.impact;
-              btn.appendChild(imp);
-            }
-            btn.onclick = () => {
-              if (q.multi_select) {
-                const idx = entry.selected_options.indexOf(opt.label);
-                if (idx >= 0) entry.selected_options.splice(idx, 1);
-                else entry.selected_options.push(opt.label);
-              } else {
-                entry.selected_options = [opt.label];
-              }
+        const entry = state.discoveryDraft[q.id] || {
+          question_id: q.id,
+          question: q.question,
+          selected_options: [],
+          custom_answer: "",
+        };
+        for (const opt of (q.options || [])) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          const isSel = entry.selected_options.includes(opt.label);
+          btn.className = "choice-btn" + (isSel ? " selected" : "");
+          const head = document.createElement("div");
+          head.className = "choice-head";
+          const lbl = document.createElement("span");
+          lbl.textContent = opt.label;
+          head.appendChild(lbl);
+          if (opt.recommended) {
+            const badge = document.createElement("span");
+            badge.className = "rec-pill mono";
+            badge.textContent = "Recommandé";
+            head.appendChild(badge);
+          }
+          btn.appendChild(head);
+          if (opt.impact) {
+            const imp = document.createElement("div");
+            imp.className = "choice-impact";
+            imp.textContent = opt.impact;
+            btn.appendChild(imp);
+          }
+          btn.onclick = () => {
+            if (q.multi_select) {
+              const pos = entry.selected_options.indexOf(opt.label);
+              if (pos >= 0) entry.selected_options.splice(pos, 1);
+              else entry.selected_options.push(opt.label);
               state.discoveryDraft[q.id] = entry;
               renderDiscovery();
-            };
-            wrap.appendChild(btn);
-          }
-
-          if (q.allow_custom !== false) {
-            const inp = document.createElement("input");
-            inp.type = "text";
-            inp.className = "text-input";
-            inp.placeholder = "Autre précision personnalisée…";
-            inp.value = entry.custom_answer || "";
-            inp.oninput = (ev) => {
-              entry.custom_answer = ev.target.value;
+            } else {
+              entry.selected_options = [opt.label];
               state.discoveryDraft[q.id] = entry;
-            };
-            wrap.appendChild(inp);
-          }
-          host.appendChild(wrap);
+              renderDiscovery();
+              if (!isLast) {
+                setTimeout(() => {
+                  state.discoveryStepIdx = Math.min(total - 1, state.discoveryStepIdx + 1);
+                  renderDiscovery();
+                }, 170);
+              }
+            }
+          };
+          wrap.appendChild(btn);
         }
+
+        if (q.allow_custom !== false) {
+          const inp = document.createElement("input");
+          inp.type = "text";
+          inp.className = "text-input";
+          inp.placeholder = "Autre précision personnalisée…";
+          inp.value = entry.custom_answer || "";
+          inp.oninput = (ev) => {
+            entry.custom_answer = ev.target.value;
+            state.discoveryDraft[q.id] = entry;
+          };
+          wrap.appendChild(inp);
+        }
+        host.appendChild(wrap);
+
+        $("discPrevBtn").disabled = idx === 0 || state.busy;
+        $("discNextBtn").classList.toggle("hidden", isLast);
+        $("discMoreBtn").classList.toggle("hidden", !isLast);
+        $("discConfirmBtn").classList.toggle("hidden", !isLast);
         $("discConfirmBtn").disabled = state.busy;
         $("discMoreBtn").disabled = state.busy;
         $("discSkipBtn").disabled = state.busy;
@@ -1086,10 +1465,12 @@
             return;
           }
           state.discoveryRoundNum += 1;
+          state.discoveryStepIdx = 0;
           state.discoveryRound = data;
           initDiscoveryDraft(data);
           renderDiscovery();
           syncComposerControls();
+          notifyUser("SunuArchi · Questions de cadrage", data.questions.length + " question(s) en attente.");
         } catch (err) {
           state.busy = false;
           setConn("live", "PC connecté");
@@ -1098,6 +1479,15 @@
         }
       }
 
+      $("discPrevBtn").onclick = () => {
+        state.discoveryStepIdx = Math.max(0, state.discoveryStepIdx - 1);
+        renderDiscovery();
+      };
+      $("discNextBtn").onclick = () => {
+        const total = (state.discoveryRound && state.discoveryRound.questions) ? state.discoveryRound.questions.length : 1;
+        state.discoveryStepIdx = Math.min(total - 1, state.discoveryStepIdx + 1);
+        renderDiscovery();
+      };
       $("discConfirmBtn").onclick = () => {
         const merged = state.discoveryHistory.concat(collectDiscoveryAnswers());
         const enriched = composeEnrichedNeed(state.discoveryBaseNeed, merged);
@@ -1565,8 +1955,15 @@
             n.textContent = proj.name;
             const s = document.createElement("div");
             s.className = "session-summary";
-            s.textContent = proj.summary;
+            s.textContent = proj.summary || "Projet prêt à analyser";
             btn.append(n, s);
+            if (proj.workspace_dir) {
+              const ws = document.createElement("div");
+              ws.className = "mono";
+              ws.style.cssText = "font-size:10.5px;color:var(--accent);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+              ws.textContent = proj.workspace_dir;
+              btn.appendChild(ws);
+            }
             btn.onclick = () => selectSession(proj.id);
             list.appendChild(btn);
           }
@@ -1641,12 +2038,14 @@
             syncComposerControls();
             renderArtifacts();
             loadSessions();
+            notifyUser("SunuArchi · Architecture prête", msg.bundle.model.name + " (" + msg.bundle.model.entities.length + " entités)");
           } else if (msg.type === "run_failed") {
             state.busy = false;
             state.currentStage = null;
             setConn("live", "PC connecté");
             renderSteps();
             showError(msg.message || "Erreur lors de l'exécution sur le PC.");
+            notifyUser("SunuArchi · Analyse interrompue", msg.message || "Vérifiez la console sur votre PC.");
           }
         });
       }
@@ -1683,6 +2082,35 @@
           $("promptInput").value = text;
           showError(err.message || "Impossible d'envoyer la commande au PC.");
         }
+      };
+
+      // Fallback audio file/capture input for plain HTTP LAN on mobile
+      $("audioFileBtn").onclick = () => $("audioFileInput").click();
+      $("audioFileInput").onchange = () => {
+        const file = $("audioFileInput").files && $("audioFileInput").files[0];
+        if (!file) return;
+        $("voiceInfo").textContent = "Transcription…";
+        const reader = new FileReader();
+        reader.onloadend = async () => {
+          try {
+            const r = await fetch("/api/remote/transcribe", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ audio_base64: reader.result, filename: file.name || "voice.m4a" }),
+            });
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.error || "Échec transcription");
+            const prev = $("promptInput").value.trim();
+            $("promptInput").value = prev ? prev + "\n" + d.text : d.text;
+            $("voiceInfo").textContent = "Transcrit.";
+          } catch (e) {
+            $("voiceInfo").textContent = "";
+            showError(e.message || "Transcription vocale impossible.");
+          } finally {
+            $("audioFileInput").value = "";
+          }
+        };
+        reader.readAsDataURL(file);
       };
 
       // Mobile Voice Dictation (available over HTTPS tunnel / localhost)
