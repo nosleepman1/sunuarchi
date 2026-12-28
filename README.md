@@ -4,7 +4,7 @@
 
 **Atelier Multi-Agents IA 100 % Rust pour passer d'un brief métier à une architecture logicielle complète, vérifiée et *Ready-to-Code*.**
 
-[![M8ven Trust](https://m8ven.ai/badge/mcp/nosleepman1/sunuarchi)](https://m8ven.ai/mcp/nosleepman1/sunuarchi?s=readme)
+[![M8ven Score](https://m8ven.ai/badge/mcp/nosleepman1-sunuarchi-8zjmyt?v=fe5bdcf41baacd5e80fb045585652c0e)](https://m8ven.ai/mcp/nosleepman1-sunuarchi-8zjmyt?s=readme)
 [![Release](https://img.shields.io/github/v/release/nosleepman1/sunuarchi?label=Release&color=0b6b4d)](https://github.com/nosleepman1/sunuarchi/releases/latest)
 [![Rust](https://img.shields.io/badge/Core-100%25%20Rust-111214?logo=rust)](https://www.rust-lang.org/)
 [![Tauri v2](https://img.shields.io/badge/Desktop-Tauri%20v2-24C8DB?logo=tauri&logoColor=white)](https://v2.tauri.app/)
