@@ -175,13 +175,78 @@ impl RemoteController {
         Ok(build_status_from_handle(Some(handle)))
     }
 
-    /// Ouvre un tunnel HTTPS chiffré 4G/5G via `cloudflared tunnel --url http://127.0.0.1:<port>`.
+    /// Ouvre un tunnel HTTPS chiffré 4G/5G :
+    /// - Si un VPS SSH permanent est configuré (`SUNUARCHI_REMOTE_PUBLIC_URL` +
+    ///   `SUNUARCHI_REMOTE_SSH_TARGET`), ouvre un reverse-tunnel SSH vers le VPS Caddy.
+    /// - Sinon, bascule sur `cloudflared tunnel --url http://127.0.0.1:<port>`.
     pub async fn start_https_tunnel(&self) -> Result<RemoteStatus, String> {
         let mut guard = self.inner.lock().await;
         let Some(handle) = guard.as_mut() else {
             return Err("Activez d'abord le Mode Remote avant de lancer le tunnel HTTPS.".to_string());
         };
         if handle.tunnel_url.is_some() {
+            return Ok(build_status_from_handle(Some(handle)));
+        }
+
+        if let Some(ssh_cfg) = load_vps_ssh_tunnel_config()? {
+            let bind_spec = format!("127.0.0.1:{}:127.0.0.1:{}", ssh_cfg.vps_port, handle.port);
+            let mut cmd = Command::new("ssh");
+            cmd.args([
+                "-N",
+                "-T",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ExitOnForwardFailure=yes",
+                "-o",
+                "ServerAliveInterval=20",
+                "-o",
+                "ServerAliveCountMax=3",
+                "-p",
+                &ssh_cfg.ssh_port.to_string(),
+                "-R",
+                &bind_spec,
+                &ssh_cfg.ssh_target,
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+            #[cfg(windows)]
+            {
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                cmd.creation_flags(CREATE_NO_WINDOW);
+            }
+
+            let mut child = cmd.spawn().map_err(|e| {
+                format!("Impossible de lancer le client SSH local : {e}")
+            })?;
+
+            tokio::time::sleep(Duration::from_millis(1200)).await;
+            if let Ok(Some(exit_status)) = child.try_wait() {
+                let mut err_detail = String::new();
+                if let Some(mut stderr) = child.stderr.take() {
+                    let _ = tokio::io::AsyncReadExt::read_to_string(&mut stderr, &mut err_detail).await;
+                }
+                let clean_err = err_detail.trim();
+                return Err(if clean_err.is_empty() {
+                    format!(
+                        "Le tunnel SSH vers le VPS s'est fermé ({exit_status}). Vérifiez ssh-agent et votre connexion."
+                    )
+                } else {
+                    format!("Tunnel SSH refusé : {clean_err}")
+                });
+            }
+
+            if let Some(stderr) = child.stderr.take() {
+                tokio::spawn(async move {
+                    let mut lines = BufReader::new(stderr).lines();
+                    while let Ok(Some(_)) = lines.next_line().await {}
+                });
+            }
+
+            let base = ssh_cfg.public_url.trim_end_matches('/');
+            handle.tunnel_url = Some(format!("{base}/remote"));
+            handle.tunnel_child = Some(child);
             return Ok(build_status_from_handle(Some(handle)));
         }
 
@@ -948,6 +1013,68 @@ pub fn extract_trycloudflare_url(line: &str) -> Option<String> {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct VpsSshTunnelConfig {
+    public_url: String,
+    ssh_target: String,
+    ssh_port: u16,
+    vps_port: u16,
+}
+
+fn validate_vps_ssh_config(
+    public_url: &str,
+    ssh_target: &str,
+    ssh_port: u16,
+    vps_port: u16,
+) -> Result<VpsSshTunnelConfig, String> {
+    let url = public_url.trim().trim_end_matches('/');
+    if !url.starts_with("https://")
+        || url.len() < 12
+        || url.chars().any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | ';' | '`'))
+    {
+        return Err("SUNUARCHI_REMOTE_PUBLIC_URL doit être une URL HTTPS valide.".to_string());
+    }
+    let target = ssh_target.trim();
+    if target.is_empty()
+        || target.starts_with('-')
+        || !target
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '@' | '.' | '-' | '_'))
+    {
+        return Err("SUNUARCHI_REMOTE_SSH_TARGET contient des caractères non autorisés.".to_string());
+    }
+    if ssh_port == 0 || vps_port == 0 {
+        return Err("Les ports SSH et VPS Remote doivent être supérieurs à 0.".to_string());
+    }
+    Ok(VpsSshTunnelConfig {
+        public_url: url.to_string(),
+        ssh_target: target.to_string(),
+        ssh_port,
+        vps_port,
+    })
+}
+
+fn load_vps_ssh_tunnel_config() -> Result<Option<VpsSshTunnelConfig>, String> {
+    let public_url = std::env::var("SUNUARCHI_REMOTE_PUBLIC_URL").unwrap_or_default();
+    let ssh_target = std::env::var("SUNUARCHI_REMOTE_SSH_TARGET").unwrap_or_default();
+    if public_url.trim().is_empty() || ssh_target.trim().is_empty() {
+        return Ok(None);
+    }
+    let ssh_port = std::env::var("SUNUARCHI_REMOTE_SSH_PORT")
+        .ok()
+        .and_then(|v| v.trim().parse::<u16>().ok())
+        .unwrap_or(22);
+    let vps_port = std::env::var("SUNUARCHI_REMOTE_VPS_PORT")
+        .ok()
+        .and_then(|v| v.trim().parse::<u16>().ok())
+        .unwrap_or(8787);
+    validate_vps_ssh_config(&public_url, &ssh_target, ssh_port, vps_port).map(Some)
+}
+
+fn is_vps_ssh_configured() -> bool {
+    load_vps_ssh_tunnel_config().ok().flatten().is_some()
+}
+
 fn is_cloudflared_installed() -> bool {
     let mut cmd = std::process::Command::new("cloudflared");
     cmd.arg("--version")
@@ -963,7 +1090,7 @@ fn is_cloudflared_installed() -> bool {
 }
 
 fn build_status_from_handle(handle: Option<&RunningHandle>) -> RemoteStatus {
-    let cloudflared_available = is_cloudflared_installed();
+    let cloudflared_available = is_vps_ssh_configured() || is_cloudflared_installed();
     let Some(h) = handle else {
         return RemoteStatus {
             running: false,
@@ -1017,6 +1144,22 @@ mod tests {
         );
         assert!(extract_trycloudflare_url("https://evil.example/trycloudflare.com").is_none());
         assert!(extract_trycloudflare_url("http://insecure.trycloudflare.com").is_none());
+    }
+
+    #[test]
+    fn validates_vps_ssh_tunnel_config_and_rejects_injection() {
+        let ok = validate_vps_ssh_config(
+            "https://sunuarchi.213-32-91-148.sslip.io/",
+            "ubuntu@213.32.91.148",
+            49152,
+            8787,
+        )
+        .expect("valid vps config");
+        assert_eq!(ok.public_url, "https://sunuarchi.213-32-91-148.sslip.io");
+        assert_eq!(ok.ssh_port, 49152);
+        assert!(validate_vps_ssh_config("http://insecure.example", "ubuntu@1.2.3.4", 22, 8787).is_err());
+        assert!(validate_vps_ssh_config("https://ok.example", "-oProxyCommand=evil", 22, 8787).is_err());
+        assert!(validate_vps_ssh_config("https://ok.example", "ubuntu@1.2.3.4;rm", 22, 8787).is_err());
     }
 
     #[test]
